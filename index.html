@@ -1,0 +1,2873 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Arbre des objectifs</title>
+<!-- Application installable (PWA) : manifeste, couleur de la barre, icône iPhone -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#C84B31">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--bg:#F5F0E8;--s:#FDFAF4;--s2:#EDE8DE;--ink:#1A1714;--i2:#5C5650;--i3:#9C968E;--ac:#C84B31;--gr:#3A7D5A;--bl:#2B5F8A;--am:#B07A10;--pu:#7B3FA0;--bd:#D8D0C4}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--ink);overscroll-behavior:none}
+.app{display:flex;flex-direction:column;height:100vh}
+.bar{display:flex;gap:7px;padding:9px 14px;background:var(--s);border-bottom:1px solid var(--bd);flex-wrap:wrap;align-items:center;flex-shrink:0;z-index:9}
+.bar input{flex:1;min-width:130px;padding:8px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--s2);font-family:inherit;font-size:14px;color:var(--ink);outline:none}
+.bar input:focus{border-color:var(--ac)}
+.bp{padding:8px 14px;background:var(--ac);color:#fff;border:none;border-radius:8px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.bp:hover{background:#B03D26}
+.bs{padding:8px 11px;background:transparent;color:var(--i2);border:1px solid var(--bd);border-radius:8px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.bs.active{background:var(--ac);color:#fff;border-color:var(--ac)}
+.quick{display:none;gap:7px;padding:9px 12px;background:var(--s);border-bottom:1px solid var(--bd);align-items:center;flex-wrap:wrap}
+.quick.open{display:flex}
+/* Pastilles de création : le SEUL moment où renseigner un paramètre ne coûte
+   presque rien, c'est celui où tu écris le titre — l'objectif est encore en
+   tête. Après, il faut le retrouver parmi 159 boîtes sur quinze écrans, et le
+   coût de saisie dépasse le bénéfice. */
+.qrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex-basis:100%;margin-top:2px}
+.qrow .ql{font-size:11px;color:var(--i3);min-width:62px}
+.qt{padding:4px 10px;border:1px solid var(--bd);border-radius:14px;font-size:12px;color:var(--i2);background:var(--s2);cursor:pointer;user-select:none}
+.qt.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.quick input{flex:1;padding:11px 13px;border:1.5px solid var(--ac);border-radius:9px;font-family:inherit;font-size:15px;background:var(--s);color:var(--ink);outline:none}
+.qb{padding:11px 15px;background:var(--ac);color:#fff;border:none;border-radius:9px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.qx{padding:11px 13px;background:none;border:none;color:var(--i3);font-size:20px;cursor:pointer;line-height:1}
+/* palette des types de lien, qui s'accroche à l'objectif survolé pendant qu'on tire une corde */
+.pal{position:absolute;display:none;z-index:30;background:var(--s);border:1px solid var(--bd);border-radius:12px;
+     box-shadow:0 6px 20px rgba(26,23,20,.18);padding:7px;width:252px;touch-action:none}
+.pal.open{display:block}
+.pal-h{font-size:10px;color:var(--i3);padding:1px 4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pal-g{display:flex;flex-wrap:wrap;gap:5px}
+.pal-s{font-size:9px;text-transform:uppercase;letter-spacing:.4px;color:var(--i3);font-weight:700;
+       width:100%;margin:5px 0 1px;padding:0 3px}
+.pal-s:first-child{margin-top:0}
+.pal-f{font-size:9px;color:var(--i3);width:100%;text-align:center;padding:6px 3px 1px;border-top:1px solid var(--bd);margin-top:6px}
+/* sous-titre de famille dans le panneau d'un objectif */
+.sub{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--i3);font-weight:700;margin:9px 0 5px}
+.pal-c{flex:1 1 76px;padding:9px 6px;border:1.4px solid;border-radius:8px;background:var(--s);
+       font-size:11px;font-weight:700;text-align:center;line-height:1.15;cursor:pointer;user-select:none}
+.pal-c.vise{background:var(--s2);transform:scale(1.04)}
+.pal-c.actif{background:var(--s2);box-shadow:inset 0 0 0 2px currentColor}
+.bs:hover{background:var(--s2)}
+/* zone canvas */
+.stage{flex:1;position:relative;overflow:hidden;touch-action:none;background:
+  radial-gradient(circle at 1px 1px, rgba(0,0,0,.045) 1px, transparent 0) 0 0/22px 22px}
+#svg{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--i3);padding:30px;pointer-events:none}
+.empty .ei{font-size:42px;margin-bottom:12px}
+.empty .et{font-family:Georgia,serif;font-size:18px;color:var(--i2);margin-bottom:5px}
+.empty .es{font-size:13px;max-width:280px}
+/* contrôles zoom */
+.zc{position:absolute;right:12px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.zb{width:40px;height:40px;border-radius:11px;border:1px solid var(--bd);background:var(--s);color:var(--ink);font-size:20px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px rgba(26,23,20,.12);display:flex;align-items:center;justify-content:center}
+.zb:hover{background:var(--s2)}
+.zb.sm{font-size:12px;font-weight:600}
+/* nœuds SVG */
+.node{cursor:pointer}
+.nbox{rx:11;stroke-width:1.4;vector-effect:non-scaling-stroke}
+.node.sel .nbox{stroke-width:2.5;vector-effect:non-scaling-stroke}
+.ntitle{font-size:13px;font-weight:600;fill:var(--ink)}
+/* L'avancement est un NOMBRE qu'on doit lire de loin (« 11/16 » décide si tu
+   planifies une séance ou quatre) : 10 px gris clair ne se lisaient pas. */
+.nsub{font-size:13px;font-weight:700;fill:#4A4540}
+.badge-t{font-size:9px;font-weight:700}
+.toggle{cursor:pointer}
+.handle{cursor:crosshair;opacity:.3;transition:opacity .12s}
+.handle.on,.node:hover .handle{opacity:1}
+.handle:hover{opacity:1}
+.link{fill:none;stroke:#7A7066;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.link.shared{stroke:#7A7066;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.link.blk{stroke:var(--ac);stroke-width:1.6;opacity:.8;vector-effect:non-scaling-stroke}
+.link.both{stroke:#1A8A8A;stroke-width:2;vector-effect:non-scaling-stroke}
+/* panneau d'édition bas */
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--s);border-top:1px solid var(--bd);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(26,23,20,.14);padding:14px 16px 18px;z-index:20;transform:translateY(110%);transition:transform .22s ease;max-height:72%;overflow-y:auto}
+.sheet.open{transform:none}
+.sheet .sh-h{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.sheet .sh-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.sheet .sh-t{font-family:Georgia,serif;font-size:17px;font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .sh-x{background:none;border:none;font-size:22px;color:var(--i3);cursor:pointer;line-height:1;padding:0 4px}
+.lbl{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--i3);font-weight:700;margin:12px 0 6px}
+.lbl:first-of-type{margin-top:0}
+.sec-h{font-family:Georgia,serif;font-size:14px;font-weight:700;color:var(--ink);margin:6px 0 12px;padding-bottom:7px;border-bottom:2px solid var(--ac)}
+.sec-notes{margin-top:22px;border-bottom-color:#1A8A8A}
+.ar{display:flex;gap:6px;margin-bottom:6px}
+.ar input{flex:1;min-width:0;padding:8px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--s2);font-family:inherit;font-size:14px;color:var(--ink);outline:none}
+.ar input:focus{border-color:var(--ac)}
+.ab{padding:8px 12px;background:var(--ink);color:var(--bg);border:none;border-radius:8px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.ab:hover{opacity:.85}
+.ab.g{background:var(--gr);color:#fff}
+.ab.r{background:transparent;color:var(--ac);border:1px solid var(--bd)}
+.ab.r:hover{background:#FDEAE6}
+.tog{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tg{padding:6px 12px;border:1px solid var(--bd);border-radius:18px;font-size:13px;color:var(--i2);background:var(--s2);cursor:pointer;user-select:none}
+.tg.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.tg.pu.on{background:var(--pu);border-color:var(--pu)}
+.tg.am.on{background:var(--am);border-color:var(--am)}
+.dep{font-size:13px;color:var(--bl);background:#E6F0FA;padding:6px 10px;border-radius:8px;display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.dep .x{margin-left:auto;cursor:pointer;font-weight:700;opacity:.6}
+.dep .x:hover{opacity:1}
+.hint{font-size:12px;color:var(--i3);font-style:italic}
+.pickbar{position:absolute;left:0;right:0;top:0;background:var(--bl);color:#fff;padding:10px 16px;font-size:13px;z-index:25;display:flex;align-items:center;gap:10px;transform:translateY(-110%);transition:transform .2s}
+.pickbar.open{transform:none}
+.pickbar button{margin-left:auto;background:rgba(255,255,255,.2);border:none;color:#fff;padding:5px 11px;border-radius:7px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <button class="bp" id="new-btn">+ Objectif</button>
+    <button class="bs" id="semaine-btn">Cette semaine</button>
+    <button class="bs" id="cats-btn">Catégories</button>
+    <button class="bs" id="groups-btn">Filtrer</button>
+    <button class="bs" id="export-btn">Exporter</button>
+    <button class="bs" id="import-btn">Importer</button>
+    <button class="bs" id="agenda-btn">Agenda</button>
+    <input type="file" id="import-file" accept="application/json,.json" style="display:none">
+  </div>
+  <div class="quick" id="quick">
+    <input id="quick-i" placeholder="Qu'est-ce que tu dois faire ?" maxlength="120" autocomplete="off">
+    <button class="qb" id="quick-ok">Ajouter</button>
+    <button class="qx" id="quick-x">×</button>
+    <div class="qrow" id="q-types"></div>
+    <div class="qrow" id="q-cats"></div>
+  </div>
+  <div class="stage" id="stage">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="empty" id="empty"><div class="ei">🌳</div><div class="et">Ton arbre est vide</div><div class="es">Utilise « Importer » pour charger un arbre enregistré.</div></div>
+    <div class="pickbar" id="pickbar"><span id="pick-txt">Touche l'objectif à faire avant…</span><button id="pick-cancel">Annuler</button></div>
+    <div class="pal" id="pal"><div class="pal-h" id="pal-h"></div><div class="pal-g" id="pal-g"></div></div>
+    <div class="zc">
+      <button class="zb" id="z-in">+</button>
+      <button class="zb" id="z-out">−</button>
+      <button class="zb sm" id="z-reset">100%</button>
+    </div>
+  </div>
+  <div class="sheet" id="sheet"></div>
+</div>
+<script>
+// ===== Persistance =====
+var LSK='arbre_objectifs_v1';
+function lsGet(){try{var v=localStorage.getItem(LSK);return v?JSON.parse(v):null;}catch(e){return null;}}
+var _stored=lsGet();
+// compat : ancien format = tableau de nodes ; nouveau = {nodes,cats}
+var nodes, cats;
+if(Array.isArray(_stored)){ nodes=_stored; cats=[]; }
+else if(_stored&&_stored.nodes){ nodes=_stored.nodes; cats=_stored.cats||[]; }
+else { nodes=[]; cats=[]; }
+function pack(){return JSON.stringify({nodes:nodes,cats:cats});}
+var _t=null;
+function save(){ rebuildIndex(); if(_t)return;_t=setTimeout(function(){_t=null;try{localStorage.setItem(LSK,pack());}catch(e){}},120);}
+function saveNow(){ rebuildIndex(); if(_t){clearTimeout(_t);_t=null;}try{localStorage.setItem(LSK,pack());}catch(e){}}
+window.addEventListener('beforeunload',saveNow);
+window.addEventListener('pagehide',saveNow);
+
+// ===== Données =====
+// node {id, title, parents:[id], collapsed, deps:[id], rels:[{t,to}], rep:{cur,tgt}|null,
+//        fx, fy, cat:catId|null, deadline:'YYYY-MM-DD'|null, otype, imp:1..3|null,
+//        ext:bool, faitLe:'YYYY-MM-DD'|null, semaine:bool}
+// cat  {id, name, color}
+// (Ce commentaire décrivait encore nodeType, done et links : trois champs
+//  disparus depuis longtemps. Un commentaire faux coûte plus qu'aucun.)
+// `manageCats` et `highlightLeaves` ont été retirés : la première était déclarée
+// et jamais lue, la seconde n'était mise à vrai que dans une fonction morte
+// (openLeavesList), ce qui rendait sa branche de rendu inatteignable.
+var sel=null, pickMode=null, sheetIsGroups=false, sheetIsAgenda=false, sheetIsSemaine=false, sheetIsCats=false;
+// Filtres d'affichage : quand ils sont actifs, SEULS les objectifs concernés sont affichés.
+var filterCat=null;   // id de catégorie, ou null
+var filterType=null;  // 'terminal' | 'recurrent' | 'cumulatif', ou null
+// un objectif est affiché s'il passe tous les filtres actifs
+var filterImp=null;     // 1 | 2 | 3, ou null
+var filterDelai=null;   // nombre de jours max avant l'échéance, ou null
+var filterLeaves2=false;// n'afficher que les objectifs sans sous-objectif
+var filterEtage=null;   // n'afficher que les objectifs d'un étage donné (1 = racine)
+// Le filtre « action » a disparu avec son paramètre. À sa place, celui qui a un
+// sens maintenant que « fait » existe : ne garder que ce qui reste à faire.
+var filterReste=false;
+// tranches d'échéance proposées
+var DELAIS=[
+  {j:1,    nom:'Dans 1 jour'},
+  {j:7,    nom:'Dans 1 semaine'},
+  {j:31,   nom:'Dans 1 mois'},
+  {j:182,  nom:'Dans 6 mois'},
+  {j:365,  nom:'Dans 1 an'},
+  {j:3650, nom:'Dans 10 ans'}
+];
+var AUCUN='__aucun__';   // valeur spéciale : "les objectifs qui n'ont rien de défini ici"
+function passeFiltre(n){
+  if(filterType){ if(filterType===AUCUN){ if(n.otype)return false; } else if(n.otype!==filterType)return false; }
+  if(filterCat){ if(filterCat===AUCUN){ if(n.cat)return false; } else if(n.cat!==filterCat)return false; }
+  if(filterImp){ if(filterImp===AUCUN){ if(n.imp)return false; } else if(n.imp!==filterImp)return false; }
+  if(filterReste && estFait(n))return false;
+  if(filterLeaves2 && kids(n.id).length>0)return false;
+  if(filterEtage!==null && etageDe(n)!==filterEtage)return false;
+  if(filterDelai!==null){
+    if(filterDelai===AUCUN){ if(n.deadline)return false; }     // sans date limite
+    else{
+      var j=daysUntil(n.deadline);
+      if(j===null)return false;         // pas de date limite -> exclu
+      if(j>filterDelai)return false;    // trop lointain (les dépassées, j<0, restent incluses)
+    }
+  }
+  return true;
+}
+function filtreActif(){return !!(filterType||filterCat||filterImp||filterDelai!==null||filterLeaves2||filterEtage!==null||filterReste);}
+
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+// ===== Index pour des recherches rapides (évite le O(n²) dans layout/render) =====
+// _idxById : id -> nœud ; _idxKids : id du parent -> enfants.
+// On le reconstruit au début de chaque layout()/render() (les points chauds) : O(n),
+// négligeable, et toujours à jour quelle que soit la mutation qui a eu lieu avant.
+var _idxById=Object.create(null), _idxKids=Object.create(null);
+var _etages=Object.create(null), _etageMax=1, _idxNourrit=Object.create(null);
+var _ordre=Object.create(null);   // rang de chaque objectif dans son étage
+var _sigOrdre=null;               // signature de la structure ayant produit cet ordre
+function rebuildIndex(){
+  _cacheFait=Object.create(null);   // « fait » se propage de bas en haut : à refaire
+  _idxById=Object.create(null); _idxKids=Object.create(null);
+  for(var i=0;i<nodes.length;i++){
+    var n=nodes[i]; _idxById[n.id]=n;
+    var ps=n.parents||[];
+    for(var j=0;j<ps.length;j++){ (_idxKids[ps[j]]||(_idxKids[ps[j]]=[])).push(n); }
+  }
+  // Qui alimente qui : « A alimente B » veut dire que B a besoin de A en permanence.
+  // B dépend donc de A au même titre qu'un sous-objectif dépend de son parent, et
+  // doit se retrouver EN DESSOUS. On indexe les nourriciers pour le calcul d'étage.
+  _idxNourrit=Object.create(null);
+  for(var r1=0;r1<nodes.length;r1++){
+    var rl=nodes[r1].rels||[];
+    for(var r2=0;r2<rl.length;r2++){
+      if(rl[r2].t!=='alimente')continue;
+      (_idxNourrit[rl[r2].to]||(_idxNourrit[rl[r2].to]=[])).push(nodes[r1]);
+    }
+  }
+  // étages calculés en une seule passe et mémorisés (évite de tout recalculer sans arrêt)
+  _etages=Object.create(null); _etageMax=1;
+  var enCours=Object.create(null);
+  function calc(nd){
+    var v=_etages[nd.id]; if(v!==undefined)return v;
+    if(enCours[nd.id])return 1;                 // sécurité anti-boucle
+    enCours[nd.id]=1;
+    var m=1;
+    var pl=nd.parents||[];
+    for(var k=0;k<pl.length;k++){ var pn=_idxById[pl[k]]; if(pn)m=Math.max(m,calc(pn)+1); }
+    var nr=_idxNourrit[nd.id]||[];
+    for(var k2=0;k2<nr.length;k2++){ m=Math.max(m,calc(nr[k2])+1); }
+    delete enCours[nd.id];
+    _etages[nd.id]=m; if(m>_etageMax)_etageMax=m;
+    return m;
+  }
+  for(var q=0;q<nodes.length;q++)calc(nodes[q]);
+  // L'ordre ne dépend que de la STRUCTURE (qui est relié à qui), pas des positions.
+  // On ne le recalcule donc que si cette structure a changé : sinon il tournerait
+  // à chaque dessin, pour rien, et c'est de loin le calcul le plus cher.
+  var sig=[];
+  for(var sg=0;sg<nodes.length;sg++){
+    var sn=nodes[sg];
+    sig.push(sn.id, (sn.parents||[]).join('.'),
+      (sn.rels||[]).filter(function(r){return r.t==='alimente';}).map(function(r){return r.to;}).join('.'));
+  }
+  var sigTxt=sig.join(',');
+  if(sigTxt!==_sigOrdre){ _sigOrdre=sigTxt; calculerOrdre(); }
+  // on range chaque fratrie dans l'ordre trouvé : le placement, le dessin et le
+  // panneau suivent alors tous le même rangement
+  for(var kk in _idxKids)_idxKids[kk].sort(parOrdre);
+}
+function parOrdre(a,b){ return (_ordre[a.id]||0)-(_ordre[b.id]||0); }
+// ===== Ranger pour limiter les croisements =====
+// Deux étapes classiques, dans cet ordre :
+//  1) la MÉDIANE : dans chaque étage, chaque objectif se place à la position
+//     médiane de ceux auxquels il est relié dans l'étage voisin. On balaie de haut
+//     en bas puis de bas en haut jusqu'à stabilisation.
+//  2) l'ÉCHANGE : on tente d'échanger chaque paire voisine et on garde l'échange
+//     s'il fait baisser le nombre de croisements. C'est lui qui finit le travail.
+// Et une garantie : on compte les croisements de chaque candidat et on garde le
+// meilleur — l'ordre rendu n'est donc JAMAIS pire que l'ordre d'arrivée.
+function calculerOrdre(){
+  var couches=[], i, j, d;
+  for(i=0;i<nodes.length;i++){
+    d=(_etages[nodes[i].id]||1)-1;
+    (couches[d]||(couches[d]=[])).push(nodes[i].id);
+  }
+  for(d=0;d<couches.length;d++) if(!couches[d])couches[d]=[];
+  // voisins VERTICAUX : ce sont eux qui se croisent (branches noires et « alimente »)
+  var vois=Object.create(null);
+  function lier(a,b){
+    if(a===b)return;
+    (vois[a]||(vois[a]=[])).push(b);
+    (vois[b]||(vois[b]=[])).push(a);
+  }
+  var liens=[];
+  for(j=0;j<nodes.length;j++){
+    var n=nodes[j], pl=n.parents||[], rl=n.rels||[];
+    for(i=0;i<pl.length;i++) if(_idxById[pl[i]]){ lier(n.id,pl[i]); liens.push([pl[i],n.id]); }
+    for(i=0;i<rl.length;i++) if(rl[i].t==='alimente'&&_idxById[rl[i].to]){ lier(n.id,rl[i].to); liens.push([n.id,rl[i].to]); }
+  }
+  var rang=Object.create(null);
+  function indexer(){ for(var c=0;c<couches.length;c++) for(var k=0;k<couches[c].length;k++) rang[couches[c][k]]=k; }
+  function copier(){ return couches.map(function(c){return c.slice();}); }
+  function restaurer(sv){ couches=sv.map(function(c){return c.slice();}); indexer(); }
+  indexer();
+  // --- compteur de croisements : x = rang dans l'étage, y = l'étage lui-même
+  function orient(ax,ay,bx,by,cx,cy){ var v=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax); return v>0?1:(v<0?-1:0); }
+  function compter(){
+    var seg=[], k;
+    for(k=0;k<liens.length;k++){
+      var A=liens[k][0], B=liens[k][1];
+      if(rang[A]===undefined||rang[B]===undefined)continue;
+      seg.push([rang[A],(_etages[A]||1), rang[B],(_etages[B]||1), A, B]);
+    }
+    var n2=0;
+    for(k=0;k<seg.length;k++)for(var m=k+1;m<seg.length;m++){
+      var S=seg[k], U=seg[m];
+      if(S[4]===U[4]||S[4]===U[5]||S[5]===U[4]||S[5]===U[5])continue;  // bout commun : pas un croisement
+      if(orient(S[0],S[1],S[2],S[3],U[0],U[1])*orient(S[0],S[1],S[2],S[3],U[2],U[3])<0 &&
+         orient(U[0],U[1],U[2],U[3],S[0],S[1])*orient(U[0],U[1],U[2],U[3],S[2],S[3])<0)n2++;
+    }
+    return n2;
+  }
+  var depart=copier();
+  if(!liens.length || nodes.length>900){ _ordre=rang; return; }   // rien à ranger, ou trop gros
+  // --- 1) médiane, balayages alternés
+  function trier(dd,ref){
+    var L=couches[dd], R=couches[ref];
+    if(!L||!R||L.length<2)return false;
+    var avant=L.join('|'), med=Object.create(null);
+    for(var q=0;q<L.length;q++){
+      var id=L[q], vs=vois[id]||[], pr=[];
+      for(var v=0;v<vs.length;v++) if(((_etages[vs[v]]||1)-1)===ref)pr.push(rang[vs[v]]);
+      if(!pr.length){ med[id]=rang[id]; continue; }
+      pr.sort(function(x,y){return x-y;});
+      med[id]=pr.length%2 ? pr[(pr.length-1)/2] : (pr[pr.length/2-1]+pr[pr.length/2])/2;
+    }
+    L.sort(function(x,y){ return (med[x]-med[y]) || (rang[x]-rang[y]); });
+    indexer();
+    return L.join('|')!==avant;
+  }
+  for(var it=0; it<8; it++){
+    var bouge=false;
+    for(d=1; d<couches.length; d++) if(trier(d,d-1))bouge=true;
+    for(d=couches.length-2; d>=0; d--) if(trier(d,d+1))bouge=true;
+    if(!bouge)break;
+  }
+  var apresMediane=copier();
+  // --- 2) échanges de voisins : on garde l'échange s'il fait baisser le compte.
+  // On ne recompte QUE les deux frontières touchées par l'échange, pas tout le
+  // graphe : recompter l'ensemble à chaque essai rendait le dessin 15 fois plus lent.
+  var parFrontiere=[];
+  for(d=0; d+1<couches.length; d++)parFrontiere[d]=[];
+  for(var q2=0;q2<liens.length;q2++){
+    var e1=(_etages[liens[q2][0]]||1)-1, e2=(_etages[liens[q2][1]]||1)-1;
+    if(Math.abs(e1-e2)===1)parFrontiere[Math.min(e1,e2)].push(liens[q2]);
+  }
+  function croisFrontiere(dd){
+    var E=parFrontiere[dd]; if(!E||E.length<2)return 0;
+    var c2=0;
+    for(var x=0;x<E.length;x++)for(var y=x+1;y<E.length;y++){
+      var ax=rang[E[x][0]], ay=rang[E[x][1]], bx=rang[E[y][0]], by=rang[E[y][1]];
+      if((ax-bx)*(ay-by)<0)c2++;
+    }
+    return c2;
+  }
+  function coutAutour(dd){
+    return (dd>0?croisFrontiere(dd-1):0) + (dd+1<couches.length?croisFrontiere(dd):0);
+  }
+  // Sur un gros arbre, cette étape coûtait plusieurs secondes pour rien :
+  // la descente sur le dessin réel, plus bas, fait mieux et moins cher.
+  var budget=(nodes.length<=250)?6:0;
+  for(var tour=0; tour<budget; tour++){
+    var gagne=false;
+    for(d=0; d<couches.length; d++){
+      var L2=couches[d];
+      for(var k2=0;k2+1<L2.length;k2++){
+        var avantC=coutAutour(d);
+        var t=L2[k2]; L2[k2]=L2[k2+1]; L2[k2+1]=t;
+        rang[L2[k2]]=k2; rang[L2[k2+1]]=k2+1;
+        if(coutAutour(d)<avantC){ gagne=true; }
+        else { t=L2[k2]; L2[k2]=L2[k2+1]; L2[k2+1]=t; rang[L2[k2]]=k2; rang[L2[k2+1]]=k2+1; }
+      }
+    }
+    if(!gagne)break;
+  }
+  indexer();
+  var apresEchange=copier();
+  // --- Choix final sur les VRAIES positions.
+  // Le classement interne raisonne en rangs ; le dessin, lui, recentre les parents
+  // sur leurs enfants et réserve la largeur des sous-arbres. Les deux ne coïncident
+  // pas : un ordre meilleur « en rangs » pouvait donner un dessin plus emmêlé.
+  // On essaie donc chaque candidat pour de bon et on garde le meilleur dessin.
+  var candidats=[depart, apresMediane, apresEchange];
+  var meilleurScore=Infinity, meilleurOrdre=null;
+  for(var ci=0; ci<candidats.length; ci++){
+    restaurer(candidats[ci]);
+    var sc=scoreDessine();
+    if(sc<meilleurScore-0.0001){ meilleurScore=sc; meilleurOrdre=candidats[ci]; }
+  }
+  restaurer(meilleurOrdre||depart);
+  // --- 4) Descente sur le dessin réel : on essaie d'échanger deux voisins et on
+  // garde l'échange s'il fait VRAIMENT baisser le nombre de croisements à l'écran.
+  // Puis, tant qu'il reste du temps, on recommence depuis un ordre tiré au sort :
+  // la descente seule se coince dans le premier creux venu, les redémarrages en
+  // trouvent de meilleurs. Le tirage part d'une graine fixe, donc le même arbre
+  // donne toujours exactement le même rangement.
+  // Budget en NOMBRE d'essais, pas en temps : le même arbre doit toujours donner
+  // le même rangement, quelle que soit la machine. Le chronomètre n'est qu'un
+  // garde-fou, pour qu'un arbre énorme ne fige jamais l'application.
+  var essais=0, MAX_ESSAIS=Math.max(40, Math.min(1200, Math.round(12000/Math.max(1,nodes.length))));
+  var tDebut=Date.now(), GARDE_MS=400, graine=2166136261;
+  function hasard(){ graine=(graine*16777619)>>>0; return graine/4294967296; }
+  function tempsRestant(){ return essais<MAX_ESSAIS && (essais&15)!==15 ? true : (essais<MAX_ESSAIS && Date.now()-tDebut<GARDE_MS); }
+  function descendre(){
+    var courant=scoreDessine(), encore=true;
+    while(encore && tempsRestant()){
+      encore=false;
+      for(var dd=0; dd<couches.length && tempsRestant(); dd++){
+        var L=couches[dd];
+        for(var kk=0; kk+1<L.length && tempsRestant(); kk++){
+          var t=L[kk]; L[kk]=L[kk+1]; L[kk+1]=t; indexer();
+          var sc=scoreDessine();
+          if(sc<courant){ courant=sc; encore=true; }
+          else { t=L[kk]; L[kk]=L[kk+1]; L[kk+1]=t; indexer(); }
+        }
+      }
+    }
+    return courant;
+  }
+  var score=descendre(), garde=copier();
+  while(tempsRestant()){
+    for(var dm=0; dm<couches.length; dm++){
+      var LM=couches[dm];
+      for(var im=LM.length-1; im>0; im--){
+        var jm=Math.floor(hasard()*(im+1)), tm=LM[im]; LM[im]=LM[jm]; LM[jm]=tm;
+      }
+    }
+    indexer();
+    var sc2=descendre();
+    if(sc2<score){ score=sc2; garde=copier(); }
+  }
+  restaurer(garde);
+  _ordre=rang;
+
+  // compte les croisements sur le dessin réellement produit par cet ordre
+  function scoreDessine(){
+    essais++;
+    _ordre=rang;
+    for(var kk in _idxKids)_idxKids[kk].sort(parOrdre);
+    var pos=layout(true), k, m, seg=[];
+    for(k=0;k<liens.length;k++){
+      var A=pos[liens[k][0]], B=pos[liens[k][1]];
+      if(!A||!B)continue;
+      seg.push([A.x+NW/2, A.y+(A.h||NH_MIN), B.x+NW/2, B.y, liens[k][0], liens[k][1]]);
+    }
+    var tot=0;
+    for(k=0;k<seg.length;k++)for(m=k+1;m<seg.length;m++){
+      var S=seg[k], U=seg[m];
+      if(S[4]===U[4]||S[4]===U[5]||S[5]===U[4]||S[5]===U[5])continue;
+      if(orient(S[0],S[1],S[2],S[3],U[0],U[1])*orient(S[0],S[1],S[2],S[3],U[2],U[3])<0 &&
+         orient(U[0],U[1],U[2],U[3],S[0],S[1])*orient(U[0],U[1],U[2],U[3],S[2],S[3])<0)tot++;
+    }
+    return tot;
+  }
+}
+function byId(id){ return _idxById[id]||null; }
+function kids(id){ return _idxKids[id]||[]; }
+function roots(){return nodes.filter(function(n){return !(n.parents&&n.parents.length);}).sort(parOrdre);}
+// parent principal = premier de la liste (là où le nœud s'affiche dans l'arbre)
+function mainParent(n){return (n.parents&&n.parents.length)?n.parents[0]:null;}
+function newNode(title,parentId){return {id:uid(),title:title,parents:parentId?[parentId]:[],collapsed:false,deps:[],rels:[],rep:null,fx:null,fy:null,cat:null,deadline:null,otype:null,imp:null,ext:false,faitLe:null,semaine:false};}
+// Mise à niveau d'un arbre venant d'une ancienne version : champs manquants,
+// anciens noms de champs, types de lien supprimés depuis.
+// UNE SEULE fonction, utilisée au chargement ET à l'import : sinon une règle
+// ajoutée d'un côté ne s'appliquerait pas de l'autre.
+function migrerTout(liste){
+  // 1) champs : on garantit que tout existe avant de toucher aux liens
+  liste.forEach(function(n){
+    if(n.parents===undefined){n.parents=n.parentId?[n.parentId]:[];}
+    if(n.parentId!==undefined)delete n.parentId;
+    if(!n.links)n.links=[]; if(!n.deps)n.deps=[];
+    if(!n.needs){ n.needs=n.links.slice(); }   // ancien lien mutuel -> besoin réciproque
+    if(!n.rels)n.rels=[];
+    if(n.fx===undefined)n.fx=null; if(n.fy===undefined)n.fy=null;
+    if(n.cat===undefined)n.cat=null;
+    if(n.deadline===undefined)n.deadline=null;
+    if(n.otype===undefined)n.otype=null;
+    if(n.imp===undefined)n.imp=null;
+    if(n.faitLe===undefined)n.faitLe=null;
+    if(n.semaine===undefined)n.semaine=false;
+    // « Conditionnel » n'était pas une forme dans le temps mais un « ça ne dépend pas
+    // que de moi » : il devient un marqueur à part.
+    if(n.ext===undefined)n.ext=false;
+    if(n.otype==='conditionnel'){ n.ext=true; n.otype=null; }
+    delete n._autoFixed;
+  });
+  // 2) ancien champ « needs » -> lien « alimente » porté par la source
+  var parId={}; liste.forEach(function(n){parId[n.id]=n;});
+  liste.forEach(function(n){
+    if(!n.needs||!n.needs.length||n._needsMigres)return;
+    n.needs.forEach(function(src){
+      var sn=parId[src];
+      if(sn&&!sn.rels.some(function(r){return r.t==='alimente'&&r.to===n.id;}))sn.rels.push({t:'alimente',to:n.id});
+    });
+    n._needsMigres=1; n.needs=[];
+  });
+  // 3) « Maintien » et « Effet de bord » ont été retirés : ils disaient la même chose
+  //    qu'« Alimente » sans changer ce qu'on en fait. Les liens déjà posés ne sont pas
+  //    perdus, ils deviennent des « Alimente » (on garde le lien, on perd la nuance).
+  liste.forEach(function(n){
+    if(!n.rels||!n.rels.length)return;
+    var vus={};
+    n.rels=n.rels.map(function(r){
+      return (r&&(r.t==='maintien'||r.t==='bord')) ? {t:'alimente',to:r.to} : r;
+    }).filter(function(r){
+      if(!r||!r.t||!r.to)return false;
+      var k=r.t+'>'+r.to; if(vus[k])return false; vus[k]=1; return true;
+    });
+  });
+  // 4) « Facilitation » a été retiré : il disait « utile mais pas obligatoire »,
+  //    ce que le champ Importance dit déjà, en plus simple. Il n'existe aucun autre
+  //    lien qui veuille dire la même chose, donc on ne le convertit pas en lien :
+  //    on reporte son information là où elle vit désormais, l'Importance — et
+  //    seulement si tu n'en avais pas encore mis une, pour ne rien écraser.
+  liste.forEach(function(n){
+    if(!n.rels||!n.rels.length)return;
+    var avaitFacilite=n.rels.some(function(r){return r.t==='facilite';});
+    n.rels=n.rels.filter(function(r){return r.t!=='facilite';});
+    if(avaitFacilite && (n.imp===null||n.imp===undefined))n.imp=1;   // « Peu important »
+  });
+  // 5) Le compteur « à répéter X fois » et le type « Cumulatif » disaient la même
+  //    chose à deux endroits. Ils n'en font plus qu'un : un objectif qui comptait
+  //    ses répétitions devient cumulatif, et un cumulatif a toujours son compteur.
+  liste.forEach(function(n){
+    if(n.rep&&n.rep.tgt>0&&n.otype!=='cumulatif')n.otype='cumulatif';
+    if(n.otype==='cumulatif'&&!(n.rep&&n.rep.tgt>0))n.rep={cur:0,tgt:5};
+    if(n.otype!=='cumulatif')n.rep=null;
+  });
+  // 6) « Conflit » a été retiré. Un conflit entre deux objectifs s'arbitre UNE
+  //    FOIS : après l'arbitrage, l'un des deux change de place ou disparaît. Le
+  //    dessiner en permanence, c'est enregistrer une indécision et la regarder
+  //    tous les jours. Les conflits déjà posés sont donc retirés, sans rien
+  //    casser d'autre.
+  liste.forEach(function(n){
+    if(n.rels&&n.rels.length)n.rels=n.rels.filter(function(r){return r.t!=='conflit';});
+  });
+  // 7) L'ancien champ « done » (booléen) redevient une date : « fait » porte
+  //    désormais le jour où ça a été fait. On ne connaît pas ce jour pour les
+  //    anciens exports, donc on met celui du chargement — garder l'information
+  //    « c'est fait » vaut mieux que la perdre pour une date inconnue.
+  liste.forEach(function(n){
+    if(n.done===true && !n.faitLe)n.faitLe=aujourdhui();
+  });
+  // 8) Champs morts : vestiges du ET/OU, des notes, de l'ancien lien bleu, du
+  //    paramètre « Action » et du marqueur « événement ».
+  //    « Action » : le verbe était déjà dans le titre, et grouper par verbe n'est
+  //    pas le groupement qui tranche (c'est par moment et par lieu).
+  //    « Événement » : son seul effet dans tout le code était de choisir un
+  //    libellé dans l'agenda (« passé » au lieu de « en retard »). Ce que le
+  //    marqueur voulait dire se lit déjà dans le type et dans « ne dépend pas de
+  //    toi ».
+  liste.forEach(function(n){
+    delete n.nodeType; delete n.notes; delete n.links; delete n.needs;
+    delete n.done; delete n.parentId; delete n.act; delete n.evt;
+  });
+}
+migrerTout(nodes);
+// L'index est construit juste avant le premier rendu, et pas ici : le rangement
+// des objectifs a besoin de faire une mise en page d'essai, donc de constantes
+// (largeur des boîtes, hauteur de ligne…) qui ne sont déclarées que plus bas.
+// ----- Catégories -----
+var CATPAL=['#C84B31','#2B5F8A','#3A7D5A','#B07A10','#7B3FA0','#1A8A8A','#C45C8A','#5C7A3A','#D4960A','#8A4B2B'];
+function catById(id){for(var i=0;i<cats.length;i++)if(cats[i].id===id)return cats[i];return null;}
+function addCat(name,color){var c={id:uid(),name:name,color:color};cats.push(c);return c;}
+function delCat(id){cats=cats.filter(function(c){return c.id!==id;});nodes.forEach(function(n){if(n.cat===id)n.cat=null;});}
+
+// ===== « Fait » =====
+// Il n'existait AUCUN moyen de dire qu'un objectif est fait : la migration
+// effaçait même l'ancien champ `done`. Conséquence mécanique : la seule
+// opération que l'application permettait était « ajouter un sous-objectif »,
+// donc l'arbre ne pouvait que grossir. 159 objectifs, 32 étages, 178 liens de
+// composition contre 1 seul d'un autre type : c'est la trace de cette unique
+// opération possible.
+// Ce que « fait » VEUT DIRE dépend du type de l'objectif — c'est pour ça que le
+// type est le paramètre le plus structurant de tous :
+//   terminal / sans type   fait une fois, c'est fini ; on garde la date
+//   récurrent              fait AUJOURD'HUI, remis à zéro tout seul demain
+//   cumulatif              fait quand le compteur atteint sa cible
+//   a des sous-objectifs   fait quand ses sous-objectifs le sont
+function aujourdhui(){
+  var d=new Date(), p=function(v){return ('0'+v).slice(-2);};
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+// Mémo remis à zéro par rebuildIndex : « fait » se propage de bas en haut, donc
+// sans mémo un arbre de 32 étages recalculerait la même branche des milliers de
+// fois à chaque rendu.
+var _cacheFait=null;
+function estFait(n,garde){
+  if(!n)return false;
+  if(_cacheFait && _cacheFait[n.id]!==undefined)return _cacheFait[n.id];
+  garde=garde||{};
+  if(garde[n.id])return false;        // cycle : on ne tranche pas
+  garde[n.id]=1;
+  var r=false;
+  // 1) coché à la main : ça gagne toujours sur la structure, c'est toi qui décides.
+  if(n.otype==='recurrent') r=(n.faitLe===aujourdhui());
+  else if(n.faitLe) r=true;
+  // 2) sinon le compteur, pour un cumulatif
+  if(!r && n.otype==='cumulatif') r=!!(n.rep&&n.rep.tgt>0&&n.rep.cur>=n.rep.tgt);
+  // 3) sinon ses sous-objectifs
+  if(!r){
+    var enfants=kids(n.id);
+    if(enfants.length)r=sousObjectifsFinis(enfants,garde);
+  }
+  if(_cacheFait)_cacheFait[n.id]=r;
+  return r;
+}
+// Les sous-objectifs valent ET : il faut les faire tous. SAUF entre deux
+// ALTERNATIVES, où un seul suffit (OU). C'est le seul effet concret de ce lien,
+// et la raison pour laquelle il restait inerte tant que « fait » n'existait pas.
+function sousObjectifsFinis(enfants,garde){
+  var idx={}, grp=[];
+  enfants.forEach(function(k,i){ idx[k.id]=i; grp[i]=i; });
+  function racine(i){ while(grp[i]!==i)i=grp[i]; return i; }
+  enfants.forEach(function(k){
+    (k.rels||[]).forEach(function(r){
+      if(r.t!=='alternatif')return;
+      if(idx[r.to]===undefined)return;            // alternative hors de la fratrie
+      var a=racine(idx[k.id]), b=racine(idx[r.to]);
+      if(a!==b)grp[b]=a;
+    });
+  });
+  var groupes={}, finis={};
+  enfants.forEach(function(k){
+    var g=racine(idx[k.id]);
+    groupes[g]=1;
+    if(estFait(k,garde))finis[g]=1;               // un seul suffit dans un groupe
+  });
+  for(var g in groupes){ if(!finis[g])return false; }
+  return true;
+}
+// Cocher / décocher. Pour un cumulatif, cocher veut dire « compteur au
+// maximum » : le compteur EST la façon dont ce type-là dit « fait », il ne peut
+// pas y avoir deux vérités pour un même objectif.
+function basculerFait(id){
+  var n=byId(id); if(!n)return;
+  var etait=estFait(n);
+  if(n.otype==='cumulatif'&&n.rep&&n.rep.tgt>0) n.rep.cur = etait ? 0 : n.rep.tgt;
+  n.faitLe = etait ? null : aujourdhui();
+  if(!etait) n.semaine=false;   // fait : il libère sa place dans « Cette semaine »
+  save(); render();
+  if(sel===id) openSheet();
+}
+// Un objectif « actionnable » : une feuille qu'on peut faire soi-même et qui
+// n'est pas déjà faite. C'est la seule population qui a un sens dans une liste
+// de la semaine.
+function actionnable(n){
+  if(!n)return false;
+  if(n.ext)return false;                          // ne dépend pas de toi
+  if(kids(n.id).length)return false;              // pas une feuille
+  return !estFait(n);
+}
+// HÉRITER DU PARENT. Au moment où un objectif est rattaché, sa catégorie est
+// presque toujours celle de son parent : « savoir lire les 16 textes » est dans
+// « études » parce que tout ce qui est au-dessus l'est. On ne force rien, on
+// remplit seulement ce qui est vide — sinon ce serait écraser un choix.
+// Mesuré sur l'arbre réel : ça comble 13 des 61 objectifs sans catégorie. Le
+// reste, ce sont le haut de l'arbre et la taxonomie des causes de mort, qui
+// n'ont pas de catégorie parce qu'ils ne consomment aucune ressource.
+function heriterDuParent(n){
+  if(!n || n.cat)return;
+  var ps=n.parents||[];
+  for(var i=0;i<ps.length;i++){
+    var p=byId(ps[i]);
+    if(p&&p.cat){ n.cat=p.cat; return; }
+  }
+}
+// ===== « Cette semaine » =====
+// Sept au maximum, et la limite EST l'intérêt de la liste. L'arbre savait déjà
+// tout montrer : 46 feuilles actionnables aux étages 21 à 32 d'un dessin de
+// quinze écrans. Ce qu'il ne savait pas faire, c'est choisir.
+var MAX_SEMAINE=7;
+function laSemaine(){
+  return nodes.filter(function(n){ return n.semaine && !n.ext && !kids(n.id).length; })
+    .sort(function(a,b){
+      var fa=estFait(a)?1:0, fb=estFait(b)?1:0;
+      if(fa!==fb)return fa-fb;                    // ce qui reste d'abord
+      var ua=urgency(a), ub=urgency(b);
+      if(ua!==ub)return ub-ua;                    // puis le plus urgent
+      return (b.imp||0)-(a.imp||0);               // puis le plus important
+    });
+}
+function placeDansLaSemaine(){
+  return laSemaine().filter(function(n){return !estFait(n);}).length < MAX_SEMAINE;
+}
+// Le compte s'affiche sur le bouton : c'est la seule information qu'on veut
+// pouvoir lire sans ouvrir quoi que ce soit.
+function majBoutonSemaine(){
+  var b=document.getElementById('semaine-btn'); if(!b)return;
+  var r=laSemaine().filter(function(n){return !estFait(n);}).length;
+  b.textContent = r ? ('Cette semaine · '+r) : 'Cette semaine';
+  b.classList.toggle('active', r>0);
+}
+
+// ===== Avancement =====
+function wouldCycle(fromId,toId){
+  var stack=[toId],seen={};
+  while(stack.length){var cur=stack.pop();if(cur===fromId)return true;if(seen[cur])continue;seen[cur]=1;var node=byId(cur);if(node&&node.deps)node.deps.forEach(function(d){stack.push(d);});}
+  return false;
+}
+// cycle de composition : rattacher childId sous newParentId est interdit si newParentId
+// est déjà childId ou l'un de ses descendants (sinon l'arbre se mord la queue).
+function wouldCompositionCycle(childId,newParentId){
+  if(childId===newParentId)return true;
+  var stack=[childId],seen={};
+  while(stack.length){
+    var cur=stack.pop(); if(seen[cur])continue; seen[cur]=1;
+    if(cur===newParentId)return true;
+    kids(cur).forEach(function(k){stack.push(k.id);});
+  }
+  return false;
+}
+function depthOf(n){var d=0,p=mainParent(n);while(p){d++;var pn=byId(p);p=pn?mainParent(pn):null;}return d;}
+// Étage d'un objectif dans l'arbre : racine = étage 1.
+// Même règle que le placement vertical : un objectif partagé descend sous le plus bas de ses parents.
+function etageDe(n){ return _etages[n.id]||1; }   // lecture immédiate du cache
+function etageMax(){ return _etageMax; }
+var NEUTRAL='#6B6259'; // couleur neutre unique quand l'objectif n'a pas de catégorie
+function colFor(n){if(n.cat){var c=catById(n.cat);if(c)return c.color;}return NEUTRAL;}
+// mélange deux couleurs hex ; t=0 -> a, t=1 -> b
+function mixColor(a,b,t){
+  function hex(c){c=c.replace('#','');if(c.length===3)c=c[0]+c[0]+c[1]+c[1]+c[2]+c[2];return [parseInt(c.slice(0,2),16),parseInt(c.slice(2,4),16),parseInt(c.slice(4,6),16)];}
+  var A=hex(a),B=hex(b);t=Math.max(0,Math.min(1,t));
+  var r=Math.round(A[0]+(B[0]-A[0])*t),g=Math.round(A[1]+(B[1]-A[1])*t),bl=Math.round(A[2]+(B[2]-A[2])*t);
+  return '#'+[r,g,bl].map(function(v){return ('0'+v.toString(16)).slice(-2);}).join('');
+}
+// Urgence d'un objectif d'après sa date limite : 0 = pas urgent (loin/aucune), 1 = échéance atteinte ou passée.
+// L'effet rouge commence à URGENCY_WINDOW jours de la date limite et augmente jusqu'au jour J.
+var URGENCY_WINDOW=30; // jours
+// Jours restants avant une date limite. Résultat mis en cache : la fonction est appelée
+// pour chaque objectif à chaque rendu, et analyser une date est coûteux.
+var _cacheJours=Object.create(null), _cacheJoursT=0;
+function daysUntil(deadline){
+  if(!deadline)return null;
+  var maintenant=Date.now();
+  if(maintenant-_cacheJoursT>60000){ _cacheJours=Object.create(null); _cacheJoursT=maintenant; } // rafraîchi chaque minute
+  var v=_cacheJours[deadline];
+  if(v!==undefined)return v;
+  var d=new Date(deadline+'T23:59:59');
+  v = isNaN(d) ? null : (d-maintenant)/(1000*60*60*24);
+  _cacheJours[deadline]=v;
+  return v;
+}
+function urgency(n){
+  // Un objectif fait n'est plus urgent : c'est tout l'intérêt de pouvoir le cocher.
+  if(estFait(n))return 0;
+  // Ce qui ne dépend pas de toi ne te met pas en retard : tu ne peux pas le forcer.
+  if(n.ext)return 0;
+  var jours=daysUntil(n.deadline);
+  if(jours===null)return 0;
+  if(jours<=0)return 1;                 // échéance atteinte ou dépassée -> rouge max
+  if(jours>=URGENCY_WINDOW)return 0;     // encore loin -> aucun effet
+  return 1-(jours/URGENCY_WINDOW);       // entre les deux -> montée progressive
+}
+
+// ===== Mise en page (layout d'arbre, racine en haut) =====
+var NW=140, HGAP=12, VGAP=135; // largeur nœud, écarts (hauteur variable) — arbre élancé (moins large, plus haut)
+var NH_MIN=52, LINE_H=17, CHARW=7.3; // hauteur mini, hauteur de ligne, largeur approx d'un caractère
+// découpe un titre en lignes qui tiennent dans la largeur utile du nœud
+// Le découpage du titre est calculé pour CHAQUE objectif à chaque mise en page
+// ET à chaque dessin. On garde le résultat en mémoire : le titre ne change que
+// lorsqu'on le renomme, donc le recalculer sans arrêt ne sert à rien.
+var _cacheTitres=Object.create(null), _nbCacheTitres=0;
+function wrapTitle(title,largeur){
+  var maxw = largeur||(NW-42);      // largeur utile (bandeau d'importance à gauche, marge à droite)
+  var cle = String(title||'')+'|'+maxw;   // la largeur fait partie de la clé : deux objectifs
+  var vu=_cacheTitres[cle]; if(vu)return vu;   // de largeurs utiles différentes se découpent autrement
+  var maxchars = Math.max(6, Math.floor(maxw/CHARW));
+  var words=String(title||'').split(/\s+/), lines=[], cur='';
+  words.forEach(function(w){
+    // mot trop long : on le coupe brutalement
+    while(w.length>maxchars){ if(cur){lines.push(cur);cur='';} lines.push(w.slice(0,maxchars-1)+'-'); w=w.slice(maxchars-1); }
+    var test=cur?cur+' '+w:w;
+    if(test.length>maxchars){ if(cur)lines.push(cur); cur=w; } else { cur=test; }
+  });
+  if(cur)lines.push(cur);
+  if(!lines.length)lines=[''];
+  if(_nbCacheTitres>4000){_cacheTitres=Object.create(null);_nbCacheTitres=0;}  // garde-fou mémoire
+  _cacheTitres[cle]=lines; _nbCacheTitres++;
+  return lines;
+}
+// hauteur d'un nœud = place pour ses lignes de titre
+// ===== Types d'objectif (forme de la boîte) =====
+// terminal    : a une fin nette, se fait une fois       -> boîte à coins carrés
+// recurrent   : revient sans fin (habitude)             -> boîte en gélule (toute arrondie)
+// cumulatif   : s'accumule par paliers jusqu'à un seuil -> bord droit en escalier
+// Niveaux d'importance (à quel point l'objectif compte) — indépendant de l'urgence (date limite)
+// Actions : la NATURE du geste à faire. Axe indépendant de la catégorie (le domaine de vie).
+// Autres liens entre objectifs. Chaque type a sa couleur, son style de trait et son sens.
+// symetrique = pas de flèche (la relation va dans les deux sens).
+// Traits PLEINS (pas de pointillés : ils s'espacent mal au zoom).
+// On distingue par : couleur + forme du trait (droit / ondulé / à picots) + bout.
+// Deux familles, parce que les liens ne répondent pas à la même question.
+//   « contribue » : X fait avancer Y. La branche noire en fait partie (X est DEDANS Y),
+//                   Alimente et Facilitation sont les mêmes contributions mais DEHORS.
+//   « arbitre »   : rien ne contribue, il y a une décision à prendre entre les deux
+//                   (dans quel ordre, lequel sacrifier, lequel choisir).
+var FAMILLES=[
+  {id:'contribue', nom:'Ce qui contribue', aide:'fait avancer l\'autre'},
+  {id:'arbitre',   nom:'Ce qui s\'arbitre', aide:'une décision à prendre entre les deux'}
+];
+var LIENS=[
+  // pas de pointe : il arrive au même endroit que la branche noire, dont il ne se
+  // distingue que par la couleur. Une pointe en plus n'ajoutait aucune information.
+  // Épais : il suit exactement le même trajet que la branche noire, donc sans une
+  // vraie différence d'épaisseur les deux se confondent au premier coup d'œil.
+  {id:'alimente', fam:'contribue', nom:'Alimente',     couleur:'#0F6E56', forme:'droit',  sym:false, bout:null, ep:2.8, desc:'Aide sans être obligatoire : l\'autre avance mieux avec, mais n\'en a pas besoin pour être fini. Un sous-objectif, lui, est requis.'},
+  // « Conflit » retiré : un conflit s'arbitre une fois, après quoi l'un des deux
+  // change de place ou disparaît. Le dessiner en permanence revient à enregistrer
+  // une indécision et à la regarder tous les jours.
+  {id:'alternatif',fam:'arbitre',  nom:'Alternative',  couleur:'#888780', forme:'vague',  sym:true,  bout:'cercleVide', desc:'L\'un ou l\'autre : un seul des deux suffit, et en faire un ferme le parent.'}
+];
+var COUL_DEP='#D14520', COUL_COMPO='#6B6158';
+// ===== Chemin commun à TOUS les liens =====
+// Règle unique : un lien sort TOUJOURS par le bas de l'objectif de départ
+// et entre TOUJOURS par le haut de l'objectif d'arrivée. Comme ça, on lit la
+// direction du lien rien qu'en regardant par où il sort et par où il arrive.
+// Si l'arrivée est plus haute que le départ ET que les deux boîtes sont
+// alignées verticalement, le fil contourne par le côté au lieu de les traverser.
+function cubique(p0,p1,p2,p3,t){
+  var m=1-t, a=m*m*m, b=3*m*m*t, c=3*m*t*t, e=t*t*t;
+  return {x:a*p0.x+b*p1.x+c*p2.x+e*p3.x, y:a*p0.y+b*p1.y+c*p2.y+e*p3.y};
+}
+function cheminLien(a,b,decale){
+  var ha=a.h||NH_MIN, hb=b.h||NH_MIN;
+  var x1=a.x+NW/2, y1=a.y+ha;        // bas du départ
+  var x2=b.x+NW/2, y2=b.y;           // haut de l'arrivée
+  // Les branches noires visent pile le milieu : c'est le squelette de l'arbre.
+  // Les autres liens sont décalés selon d'où ils viennent, sinon ils arriveraient
+  // tous exactement au même point et se cacheraient les uns les autres.
+  if(decale){
+    var dx=(b.x-a.x), lim=NW*0.33;
+    var e=Math.max(-lim,Math.min(lim,dx*0.12));
+    x1+=e; x2-=e;
+  }
+  var alignes = !(a.x+NW < b.x-10 || b.x+NW < a.x-10);
+  var remonte = y2 < y1-4;
+  var d, segs;
+  if(remonte && alignes){
+    var versGauche=(x1+x2)/2 < x1;
+    var gEdge=Math.min(a.x,b.x), dEdge=Math.max(a.x+NW,b.x+NW);
+    var sx=versGauche ? gEdge-40 : dEdge+40, my=(y1+y2)/2;
+    d='M'+x1+' '+y1
+      +' C '+x1+' '+(y1+70)+', '+sx+' '+(my+40)+', '+sx+' '+my
+      +' C '+sx+' '+(my-40)+', '+x2+' '+(y2-70)+', '+x2+' '+y2;
+    segs=[[{x:x1,y:y1},{x:x1,y:y1+70},{x:sx,y:my+40},{x:sx,y:my}],
+          [{x:sx,y:my},{x:sx,y:my-40},{x:x2,y:y2-70},{x:x2,y:y2}]];
+  } else {
+    var h=Math.max(50, Math.abs(y2-y1)*0.6);   // poignées verticales aux deux bouts
+    d='M'+x1+' '+y1+' C '+x1+' '+(y1+h)+', '+x2+' '+(y2-h)+', '+x2+' '+y2;
+    segs=[[{x:x1,y:y1},{x:x1,y:y1+h},{x:x2,y:y2-h},{x:x2,y:y2}]];
+  }
+  // la courbe arrive toujours à la verticale, vers le bas : la pointe du lien
+  // pointe donc toujours droit vers le haut de la boîte d'arrivée.
+  return {d:d, segs:segs, lg:longueurApprochee(segs), depart:{x:x1,y:y1}, arrivee:{x:x2,y:y2}, ux:0, uy:1};
+}
+// Longueur approchée d'un chemin, sans le découper : moyenne entre la corde et la
+// ligne brisée des points de contrôle (précis à ~1 %, et beaucoup plus rapide).
+function longueurApprochee(segs){
+  var lg=0;
+  segs.forEach(function(s){
+    var c=Math.hypot(s[3].x-s[0].x, s[3].y-s[0].y);
+    var poly=Math.hypot(s[1].x-s[0].x,s[1].y-s[0].y)+Math.hypot(s[2].x-s[1].x,s[2].y-s[1].y)+Math.hypot(s[3].x-s[2].x,s[3].y-s[2].y);
+    lg+=(c+poly)/2;
+  });
+  return lg;
+}
+// ===== Chemin LATÉRAL : pour les liens qui s'arbitrent =====
+// Conflit, Alternative et « À faire d'abord » relient presque toujours des objectifs
+// voisins, au même étage. Les faire sortir par le CÔTÉ les sépare nettement des
+// branches, qui elles descendent : l'axe vertical raconte la structure de l'arbre,
+// l'axe horizontal raconte les décisions à prendre entre objectifs voisins.
+function cheminLateral(a,b,decale){
+  var ha=a.h||NH_MIN, hb=b.h||NH_MIN;
+  var ya=a.y+ha/2, yb=b.y+hb/2;
+  // comme pour les liens verticaux : on écarte un peu selon la provenance, sinon
+  // plusieurs liens arrivant sur le même côté se cacheraient les uns les autres.
+  if(decale){
+    var lim=Math.min(ha,hb)*0.30;
+    var e=Math.max(-lim,Math.min(lim,(b.y-a.y)*0.12));
+    ya+=e; yb-=e;
+  }
+  var chevauche = !(a.x+NW < b.x-6 || b.x+NW < a.x-6);
+  var d, segs, x1, x2;
+  if(chevauche){
+    // l'un au-dessus de l'autre : on sort du même côté et on contourne par la droite
+    x1=a.x+NW; x2=b.x+NW;
+    var dehors=Math.max(x1,x2)+Math.max(60,Math.abs(yb-ya)*0.45);
+    d='M'+x1+' '+ya+' C '+dehors+' '+ya+', '+dehors+' '+yb+', '+x2+' '+yb;
+    segs=[[{x:x1,y:ya},{x:dehors,y:ya},{x:dehors,y:yb},{x:x2,y:yb}]];
+  } else {
+    // côte à côte : on sort du côté qui fait face à l'autre
+    var versDroite = b.x > a.x;
+    x1 = versDroite ? a.x+NW : a.x;
+    x2 = versDroite ? b.x    : b.x+NW;
+    var ecart=Math.abs(x2-x1);
+    var h=Math.max(40, ecart*0.5);
+    var s1 = versDroite ? h : -h, s2 = versDroite ? -h : h;
+    // Même rangée et pas voisins : le trait traverserait les boîtes qui les séparent.
+    // On le fait descendre pour passer SOUS la rangée, en gardant une sortie et une
+    // arrivée bien horizontales. (Sur deux rangées différentes, le trait passe déjà
+    // naturellement dans l'espace entre les étages : inutile de le creuser.)
+    var memeRangee = Math.abs(ya-yb) < Math.max(ha,hb)*0.8;
+    // le creux se mesure sur la hauteur des boîtes : il doit passer franchement dessous
+    var creux = (memeRangee && ecart>NW*0.6)
+      ? Math.min(96, Math.max(ha,hb)/2 + 22 + ecart*0.06) : 0;
+    d='M'+x1+' '+ya+' C '+(x1+s1)+' '+(ya+creux)+', '+(x2+s2)+' '+(yb+creux)+', '+x2+' '+yb;
+    segs=[[{x:x1,y:ya},{x:x1+s1,y:ya+creux},{x:x2+s2,y:yb+creux},{x:x2,y:yb}]];
+  }
+  // la courbe arrive toujours à l'HORIZONTALE : la pointe rentre droit dans le côté
+  var sg=segs[0], ux=(sg[3].x>=sg[2].x)?1:-1;
+  return {d:d, segs:segs, lg:longueurApprochee(segs), depart:{x:x1,y:ya}, arrivee:{x:x2,y:yb}, ux:ux, uy:0};
+}
+// Découpe le chemin en petits segments droits, avec les longueurs cumulées :
+// ça permet de placer une marque à une distance précise le long de la courbe.
+function echantillonne(segs,n){
+  n=n||14; var pts=[];
+  segs.forEach(function(s,si){
+    for(var i=(si===0?0:1);i<=n;i++)pts.push(cubique(s[0],s[1],s[2],s[3],i/n));
+  });
+  var cum=[0], tot=0;
+  for(var j=1;j<pts.length;j++){
+    var dx=pts[j].x-pts[j-1].x, dy=pts[j].y-pts[j-1].y;
+    tot+=Math.sqrt(dx*dx+dy*dy); cum.push(tot);
+  }
+  return {pts:pts,cum:cum,total:tot};
+}
+// Point + direction du trait à la distance s depuis le départ.
+function surChemin(ech,s){
+  var pts=ech.pts, cum=ech.cum, lo=0, hi=cum.length-1;
+  if(s<=0){lo=0;hi=1;}
+  else if(s>=ech.total){lo=pts.length-2;hi=pts.length-1;}
+  else{ while(hi-lo>1){var mid=(lo+hi)>>1; if(cum[mid]<=s)lo=mid; else hi=mid;} }
+  var span=cum[hi]-cum[lo]||1, f=Math.max(0,Math.min(1,(s-cum[lo])/span));
+  var dx=pts[hi].x-pts[lo].x, dy=pts[hi].y-pts[lo].y, l=Math.sqrt(dx*dx+dy*dy)||1;
+  return {x:pts[lo].x+dx*f, y:pts[lo].y+dy*f, ux:dx/l, uy:dy/l};
+}
+// Trace le lien le long du chemin, selon sa forme (droit / vague / picots).
+function traceLien(ch,ech,forme,kz){
+  if(!ech)return ch.d;                           // droit : la courbe suffit
+  var lg=ech.total;
+  if(forme==='vague'){
+    var amp=Math.min(5/kz, lg*0.07);
+    var per=Math.max(30/kz, lg/7);
+    var N=Math.max(18, Math.min(70, Math.round(lg/Math.max(5/kz,7))));
+    var d='';
+    for(var i=0;i<=N;i++){
+      var s=lg*i/N, p=surChemin(ech,s);
+      var bord=Math.min(1, Math.min(s,lg-s)/Math.max(amp*2,1));  // vagues amorties aux deux bouts
+      var o=Math.sin(s/per*Math.PI*2)*amp*bord;
+      d+=(i?' L':'M')+(p.x-p.uy*o)+','+(p.y+p.ux*o);
+    }
+    return d;
+  }
+  if(forme==='picots'){
+    var h=Math.min(4.5/kz, lg*0.06);
+    var esp=Math.max(16/kz, lg/12);
+    var d2=ch.d;                                   // trait porteur = la courbe elle-même
+    for(var q=esp;q<lg-esp/2;q+=esp){
+      var pp=surChemin(ech,q);
+      d2+=' M'+pp.x+','+pp.y+' L'+(pp.x-pp.uy*h)+','+(pp.y+pp.ux*h);
+    }
+    return d2;
+  }
+  return ch.d;                                     // droit
+}
+function lienById(id){for(var i=0;i<LIENS.length;i++)if(LIENS[i].id===id)return LIENS[i];return null;}
+// Le paramètre « Action » (acheter / apprendre / produire…) a été RETIRÉ.
+// Deux raisons, aucune ne tient à son taux d'usage :
+//  - le verbe était déjà dans le titre (« ouvrir fenêtre 1h avt », « tue
+//    moustique », « acheter stylo lumière ») : un paramètre déductible du
+//    titre n'apprend rien ;
+//  - le regroupement qu'il offrait (par verbe) n'est pas celui qui tranche.
+//    Quand on décide, on regroupe par MOMENT et par LIEU : ce que je fais à mon
+//    bureau, en classe, au lit. Grouper par verbe séparait ce qui se fait
+//    ensemble.
+// Son bandeau coloré en bas de boîte rend au passage 23 px de hauteur à chaque
+// boîte, sur un dessin qui en faisait 5 600.
+var IMPS=[
+  {id:1,nom:'Peu important', desc:'Utile, mais ce n\'est pas ce qui compte le plus.'},
+  {id:2,nom:'Important',     desc:'Compte vraiment pour toi.'},
+  {id:3,nom:'Essentiel',     desc:'Un des objectifs les plus importants : à ne pas sacrifier.'}
+];
+function impById(v){for(var i=0;i<IMPS.length;i++)if(IMPS[i].id===v)return IMPS[i];return null;}
+var OTYPES=[
+  {id:'terminal',    nom:'Terminal',     desc:'A une fin nette : tu le fais une fois, c\'est terminé.'},
+  {id:'recurrent',   nom:'Récurrent',    desc:'Revient sans jamais vraiment finir : une habitude.'},
+  {id:'cumulatif',   nom:'Cumulatif',    desc:'S\'accumule petit à petit jusqu\'à un seuil.'}
+];
+function otypeById(id){for(var i=0;i<OTYPES.length;i++)if(OTYPES[i].id===id)return OTYPES[i];return null;}
+// contour de la boîte selon le type (renvoie l'attribut "d" d'un <path>)
+function boxPath(otype,W,H){
+  function arrondi(r){
+    r=Math.min(r,W/2,H/2);
+    return 'M '+r+' 0 H '+(W-r)+' A '+r+' '+r+' 0 0 1 '+W+' '+r
+         +' V '+(H-r)+' A '+r+' '+r+' 0 0 1 '+(W-r)+' '+H
+         +' H '+r+' A '+r+' '+r+' 0 0 1 0 '+(H-r)
+         +' V '+r+' A '+r+' '+r+' 0 0 1 '+r+' 0 Z';
+  }
+  if(otype==='terminal'){                     // coins carrés
+    return 'M 0 0 H '+W+' V '+H+' H 0 Z';
+  }
+  if(otype==='recurrent'){                    // gélule : arrondi maximal
+    return arrondi(H/2);
+  }
+  if(otype==='cumulatif'){                    // bord droit en escalier (3 paliers)
+    var s=Math.min(22,W*0.16), y1=H/3, y2=H*2/3;
+    return 'M 0 0 H '+(W-s*2)+' V '+y1.toFixed(1)+' H '+(W-s)+' V '+y2.toFixed(1)+' H '+W
+         +' V '+H+' H 0 Z';
+  }
+  return arrondi(11);                         // aucun type : forme normale arrondie
+}
+// Un objectif qui porte une jauge ou des pastilles a besoin d'une ligne de plus :
+// sinon le bandeau du bas vient mordre sur le titre.
+// Un objectif sans AUCUN lien de dépendance — ni parent, ni sous-objectif, ni
+// « alimente » dans un sens ou dans l'autre — n'est contraint par rien : son étage
+// ne veut rien dire, donc tu peux le poser à la hauteur que tu veux.
+// (Les liens d'arbitrage n'imposent pas d'étage : ils ne bloquent pas cette liberté.)
+function libreEnHauteur(n){
+  if(!n)return false;
+  if(n.parents&&n.parents.length)return false;
+  if(kids(n.id).length)return false;
+  if((_idxNourrit[n.id]||[]).length)return false;
+  if((n.rels||[]).some(function(r){return r.t==='alimente';}))return false;
+  return true;
+}
+function aBandeauBas(n){
+  return !!(n.rep&&n.rep.tgt>0);              // les glyphes sont en HAUT, pas ici
+}
+// Largeur utile du titre : les repères « date limite » et « ne dépend pas de moi »
+// occupent le coin haut-droit, il faut donc leur laisser la place.
+function largeurTitre(n){
+  var g=0;
+  if(n&&n.ext)g++;
+  if(n&&n.deadline)g++;
+  return NW-42-g*24;
+}
+function nodeHeight(n){
+  var lines=wrapTitle(n.title,largeurTitre(n)).length;
+  return Math.max(NH_MIN, 14 + lines*LINE_H + 12 + (aBandeauBas(n)?23:0));
+}
+var _niveaux=[];   // bornes verticales de chaque étage, remplies par layout()
+// sansIndex : on réutilise l'index déjà construit. Sert au rangement, qui doit
+// pouvoir essayer plusieurs ordres et regarder ce que ça donne VRAIMENT à l'écran.
+function layout(sansIndex){
+  if(!sansIndex)rebuildIndex();
+  var pos={}, placed={};
+  // La profondeur vient du calcul d'étage fait par rebuildIndex, et de lui seul.
+  // (Elle était recalculée ici en double, ce qui la faisait diverger du filtre
+  //  « étage » dès qu'on changeait la règle d'un côté sans l'autre.)
+  function depthCalc(n){ return etageDe(n)-1; }
+  // enfants "propres" = ceux dont CE nœud est le parent principal (évite de poser 2 fois un partagé)
+  function ownKids(n){ return (!n.collapsed)?kids(n.id).filter(function(c){return mainParent(c)===n.id;}):[]; }
+
+  // --- Y de chaque niveau : dépend de la hauteur max des nœuds du niveau au-dessus ---
+  var levelMaxH={}, maxDepthAll=0;
+  nodes.forEach(function(n){var d=depthCalc(n);maxDepthAll=Math.max(maxDepthAll,d);levelMaxH[d]=Math.max(levelMaxH[d]||0,nodeHeight(n));});
+  var levelY={0:0};
+  for(var d=1; d<=maxDepthAll; d++){ levelY[d]=levelY[d-1]+(levelMaxH[d-1]||NH_MIN)+VGAP; }
+  function yOf(depth){return levelY[depth]||0;}
+  // bornes de chaque étage, mémorisées pour pouvoir les DESSINER ensuite.
+  // Les bandes se touchent exactement : le bas de l'une est le haut de la suivante.
+  _niveaux=[];
+  for(var dN=0; dN<=maxDepthAll; dN++){
+    _niveaux.push({d:dN, haut:levelY[dN]-VGAP/2, bas:levelY[dN]+(levelMaxH[dN]||NH_MIN)+VGAP/2,
+                   yb:levelY[dN], hb:(levelMaxH[dN]||NH_MIN)});   // yb/hb : la rangée de boîtes elle-même
+  }
+
+  // --- Placement post-order avec curseur de largeur ---
+  var cursor=0;
+  function placeTree(n){
+    if(placed[n.id]){return pos[n.id]?pos[n.id].x:cursor;}
+    placed[n.id]=1;
+    var depth=depthCalc(n);
+    var y=yOf(depth);
+    var ch=ownKids(n);
+    var x;
+    if(!ch.length){
+      x=cursor; cursor+=NW+HGAP;            // feuille : prend la prochaine colonne libre
+    } else {
+      var xs=[];
+      ch.forEach(function(c){ xs.push(placeTree(c)); });
+      x=(xs[0]+xs[xs.length-1])/2;          // parent centré entre 1er et dernier enfant
+    }
+    pos[n.id]={x:x,y:y,node:n,depth:depth,h:nodeHeight(n)};
+    return x;
+  }
+  // poser chaque racine, en laissant un espace entre deux arbres racines
+  roots().forEach(function(r){ placeTree(r); cursor+=HGAP; });
+  // sécurité : placer les nœuds non posés SAUF ceux masqués par un ancêtre replié
+  function hiddenByCollapsedAncestor(n,guard){
+    guard=guard||{}; if(guard[n.id])return false; guard[n.id]=1;
+    var ps=n.parents||[]; if(!ps.length)return false;
+    // visible s'il existe au moins un chemin de parents tous dépliés jusqu'à une racine
+    for(var i=0;i<ps.length;i++){
+      var pn=byId(ps[i]); if(!pn)continue;
+      if(!pn.collapsed && !hiddenByCollapsedAncestor(pn,Object.assign({},guard))) return false; // un chemin visible existe
+    }
+    return true; // tous les chemins passent par un parent replié
+  }
+  nodes.forEach(function(n){
+    if(placed[n.id])return;
+    if(hiddenByCollapsedAncestor(n))return;   // masqué : on ne le place pas
+    placed[n.id]=1;var d=depthCalc(n);pos[n.id]={x:cursor,y:yOf(d),node:n,depth:d,h:nodeHeight(n)};cursor+=NW+HGAP;
+  });
+
+  function shiftSubtree(id,dx,seen){
+    seen=seen||{}; if(seen[id])return; seen[id]=1;
+    if(pos[id])pos[id].x+=dx;
+    kids(id).filter(function(c){return mainParent(c)===id;}).forEach(function(c){shiftSubtree(c.id,dx,seen);});
+  }
+
+  // --- Nœuds partagés (plusieurs parents) : on les ramène entre leurs parents, plusieurs passes ---
+  for(var pass=0;pass<4;pass++){
+    var moved=false;
+    nodes.forEach(function(n){
+      if((n.parents||[]).length<2)return;
+      if(!pos[n.id])return;
+      var pxs=n.parents.map(function(pid){return pos[pid]?pos[pid].x:null;}).filter(function(v){return v!=null;});
+      if(pxs.length<2)return;
+      var target=pxs.reduce(function(a,b){return a+b;},0)/pxs.length;
+      var dx=target-pos[n.id].x;
+      if(Math.abs(dx)>0.5){shiftSubtree(n.id,dx);moved=true;}
+    });
+    if(!moved)break;
+  }
+
+  // --- Anti-chevauchement par rangée : on pousse vers la droite, en décalant le sous-arbre entier ---
+  // On ne pousse JAMAIS un nœud fixé à la main (il garde la position que tu lui as donnée).
+  for(var p2=0;p2<6;p2++){
+    var rows={}, touched=false;
+    for(var id in pos){var r=Math.round(pos[id].y);(rows[r]=rows[r]||[]).push(id);}
+    Object.keys(rows).forEach(function(r){
+      var arr=rows[r].sort(function(a,b){return pos[a].x-pos[b].x;});
+      for(var i=1;i<arr.length;i++){
+        var nd=byId(arr[i]);
+        if(nd&&nd.fx!=null)continue;           // nœud fixé : on ne le pousse pas
+        var gap=pos[arr[i]].x-pos[arr[i-1]].x;
+        if(gap<NW+HGAP-0.5){var push=(NW+HGAP)-gap;shiftSubtree(arr[i],push);touched=true;}
+      }
+    });
+    // re-centrer les parents sur leurs enfants après le décalage (remonte de bas en haut)
+    var maxDepth=0; for(var id2 in pos)maxDepth=Math.max(maxDepth,pos[id2].depth);
+    for(var d=maxDepth-1; d>=0; d--){
+      nodes.forEach(function(n){
+        if(!pos[n.id]||pos[n.id].depth!==d)return;
+        if(n.fx!=null)return; // ne pas recentrer un nœud fixé à la main
+        var ch=ownKids(n); if(!ch.length)return;
+        var xs=ch.map(function(c){return pos[c.id]?pos[c.id].x:null;}).filter(function(v){return v!=null;});
+        if(!xs.length)return;
+        var center=(Math.min.apply(null,xs)+Math.max.apply(null,xs))/2;
+        if(Math.abs(center-pos[n.id].x)>0.5){pos[n.id].x=center;touched=true;}
+      });
+    }
+    if(!touched)break;
+  }
+
+  // --- Positions fixées à la main : elles n'agissent que sur l'HORIZONTALE ---
+  // La hauteur n'est jamais négociable : un objectif est toujours d'un étage
+  // plus bas que son parent — et que le plus bas de ses parents s'il en a plusieurs.
+  // Tu ranges donc les objectifs de gauche à droite ; l'étage, lui, dit la structure.
+  function shiftTree(id,dx,seen){
+    seen=seen||{}; if(seen[id])return; seen[id]=1;
+    if(pos[id])pos[id].x+=dx;
+    kids(id).filter(function(c){return mainParent(c)===id;}).forEach(function(c){shiftTree(c.id,dx,seen);});
+  }
+  nodes.forEach(function(n){
+    if(n.fx!=null&&n.fy!=null&&pos[n.id]){
+      shiftTree(n.id,n.fx-pos[n.id].x);
+      pos[n.id].fixed=true;
+    }
+  });
+  // on remet chaque objectif sur l'étage de sa profondeur — sauf ceux qui ne
+  // dépendent de rien et dont rien ne dépend : ceux-là, tu les poses où tu veux.
+  for(var idE in pos){
+    var nE=pos[idE].node;
+    pos[idE].y = (libreEnHauteur(nE)&&nE.fy!=null) ? nE.fy : yOf(pos[idE].depth);
+  }
+
+  // --- DERNIÈRE PASSE : plus aucun objectif par-dessus un autre ---
+  // Les positions posées à la main s'appliquent en dernier, donc rien ne rattrapait
+  // les chevauchements qu'elles créaient. Et comme déplacer un objectif fige TOUS
+  // les autres, la passe anti-chevauchement d'avant, qui épargnait les objectifs
+  // figés, ne faisait plus rien du tout dès le premier déplacement.
+  // Ici on ne discute plus : on respecte l'ORDRE gauche-droite que tu as choisi,
+  // mais on garantit l'écart. Tous les objectifs d'un même étage étant à la même
+  // hauteur, un simple balayage de gauche à droite par étage suffit.
+  var ECART=NW+HGAP;
+  function parEtage(){
+    var r={};
+    for(var id3 in pos){ var e3=pos[id3].depth; (r[e3]||(r[e3]=[])).push(id3); }
+    for(var k3 in r)r[k3].sort(function(a,b){ return pos[a].x-pos[b].x; });
+    return r;
+  }
+  // deux boîtes se gênent-elles verticalement ? (un objectif posé librement en
+  // hauteur peut chevaucher une rangée sans être sur son étage)
+  function seCroisentEnY(a,b){
+    var ha=pos[a].h||NH_MIN, hb=pos[b].h||NH_MIN;
+    return pos[a].y < pos[b].y+hb-0.5 && pos[b].y < pos[a].y+ha-0.5;
+  }
+  // d'abord en emmenant le sous-arbre, pour que les branches restent cohérentes
+  for(var passe=0; passe<4; passe++){
+    var rangs=parEtage(), aBouge=false;
+    for(var e4 in rangs){
+      var L4=rangs[e4];
+      for(var i4=1;i4<L4.length;i4++){
+        var manque=(pos[L4[i4-1]].x+ECART)-pos[L4[i4]].x;
+        if(manque>0.5){ shiftTree(L4[i4],manque); aBouge=true; }
+      }
+    }
+    if(!aBouge)break;
+  }
+  // puis un dernier balayage qui ne déplace que l'objectif lui-même :
+  // il ne peut pas échouer, et garantit qu'il ne reste aucun chevauchement
+  var rangsF=parEtage();
+  for(var e5 in rangsF){
+    var L5=rangsF[e5];
+    for(var i5=1;i5<L5.length;i5++){
+      var m5=(pos[L5[i5-1]].x+ECART)-pos[L5[i5]].x;
+      if(m5>0.5)pos[L5[i5]].x+=m5;
+    }
+  }
+  // Les objectifs posés librement en hauteur ne sont sur aucune rangée : on les
+  // compare donc à tous ceux dont la hauteur les croise, et on les pousse à droite.
+  var libres=[];
+  for(var id6 in pos) if(libreEnHauteur(pos[id6].node) && pos[id6].node.fy!=null) libres.push(id6);
+  if(libres.length){
+    var tous=Object.keys(pos);
+    libres.sort(function(a,b){ return pos[a].x-pos[b].x; });
+    for(var i6=0;i6<libres.length;i6++){
+      for(var p6=0;p6<2;p6++){                  // deux passes : un décalage peut en créer un autre
+        for(var j6=0;j6<tous.length;j6++){
+          var o6=tous[j6]; if(o6===libres[i6])continue;
+          if(!seCroisentEnY(libres[i6],o6))continue;
+          var d6=pos[o6].x-pos[libres[i6]].x;
+          if(Math.abs(d6)>=ECART-0.5)continue;
+          // on pousse celui qui est le plus à droite, pour garder l'ordre visible
+          if(d6>=0)pos[o6].x=pos[libres[i6]].x+ECART;
+          else pos[libres[i6]].x=pos[o6].x+ECART;
+        }
+      }
+    }
+  }
+  return pos;
+}
+
+// ===== Vue (zoom / pan) =====
+var view={x:30,y:30,k:1};
+var svg=document.getElementById('svg'), stage=document.getElementById('stage');
+function svgEl(tag,attrs){var e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(var k in attrs)e.setAttribute(k,attrs[k]);return e;}
+
+// --- Vue rapide : déplacer/zoomer sans tout redessiner ---
+// On ne touche qu'à la transformation du groupe principal ; le dessin reste tel quel.
+// Un rendu complet est refait à la fin du geste (pour recalculer ce qui entre à l'écran).
+var _gMain=null, _vueRendue=null;
+var _tRenduComplet=null;
+function planifierRenduComplet(){
+  if(_tRenduComplet)clearTimeout(_tRenduComplet);
+  _tRenduComplet=setTimeout(function(){_tRenduComplet=null;render();},180);
+}
+function appliquerVue(){
+  if(!_gMain){render();return;}
+  _gMain.setAttribute('transform','translate('+view.x+','+view.y+') scale('+view.k+')');
+}
+function render(){
+  majBoutonSemaine();
+  document.getElementById('empty').style.display=roots().length?'none':'flex';
+  while(svg.firstChild)svg.removeChild(svg.firstChild);
+  var pos = layout();
+  // defs : flèches pour le lien "ensemble"
+  var defs=svgEl('defs',{});
+  function mkMarker(idm){
+    var m=svgEl('marker',{id:idm,viewBox:'0 0 10 10',refX:'8',refY:'5',markerWidth:'5',markerHeight:'5',orient:'auto-start-reverse'});
+    var pa=svgEl('path',{d:'M2 1L8 5L2 9',fill:'none',stroke:'#1A8A8A','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round'});
+    m.appendChild(pa);return m;
+  }
+  defs.appendChild(mkMarker('arrBoth'));
+  (function(){
+    var m=svgEl('marker',{id:'arrOrder',viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'6',markerHeight:'6',orient:'auto'});
+    m.appendChild(svgEl('path',{d:'M1 1L9 5L1 9',fill:'none',stroke:'var(--ac)','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}));
+    defs.appendChild(m);
+  })();
+  svg.appendChild(defs);
+  var g=svgEl('g',{transform:'translate('+view.x+','+view.y+') scale('+view.k+')'});
+  _gMain=g; _vueRendue={x:view.x,y:view.y,k:view.k};
+  svg.appendChild(g);
+
+  // --- préparation : zone visible et précalculs (utilisés par les fils et les nœuds) ---
+  var estAvant=Object.create(null);
+  for(var iA=0;iA<nodes.length;iA++){var dp=nodes[iA].deps; if(dp)for(var jA=0;jA<dp.length;jA++)estAvant[dp[jA]]=1;}
+  var sw0=stage.clientWidth||0, sh0=stage.clientHeight||0;
+  var cull = sw0>0 && sh0>0;                     // on ne dessine que ce qui est à l'écran
+  var marge=Math.max(sw0,sh0,400)/Math.max(view.k,0.05);   // large : permet de bouger la vue sans redessiner
+  var visX0=(0-view.x)/view.k-marge, visX1=(sw0-view.x)/view.k+marge;
+  var visY0=(0-view.y)/view.k-marge, visY1=(sh0-view.y)/view.k+marge;
+  var simplifie = (view.k < 0.45) || (dragNode && moved) || !!linkDrag;  // dézoomé OU en cours de manipulation
+  function horsEcran(px,py,ph){ return cull && (px>visX1 || px+NW<visX0 || py>visY1 || py+ph<visY0); }
+
+  // --- 0) les ÉTAGES, en fond : une bande par niveau, avec son numéro ---
+  // Une bande sur deux est teintée : on voit d'un coup d'œil quels objectifs
+  // sont au même étage, et donc quels objectifs découlent des mêmes.
+  (function(){
+    if(!_niveaux.length)return;
+    var xmin=Infinity, xmax=-Infinity;
+    for(var idB in pos){ var pb=pos[idB]; if(pb.x<xmin)xmin=pb.x; if(pb.x+NW>xmax)xmax=pb.x+NW; }
+    if(!isFinite(xmin)){xmin=0;xmax=NW;}
+    // la bande déborde largement, et au moins jusqu'aux bords de l'écran
+    var deb=Math.min(xmin-600, visX0), fin=Math.max(xmax+600, visX1);
+    var gE=svgEl('g',{'class':'etages'});
+    _niveaux.forEach(function(nv,i){
+      if(cull && (nv.bas<visY0 || nv.haut>visY1))return;        // étage hors écran
+      if(i%2===1){
+        gE.appendChild(svgEl('rect',{x:deb,y:nv.haut,width:fin-deb,height:nv.bas-nv.haut,
+          fill:'rgba(26,23,20,.035)',stroke:'none'}));
+      }
+      gE.appendChild(svgEl('line',{x1:deb,y1:nv.haut,x2:fin,y2:nv.haut,
+        stroke:'rgba(26,23,20,.10)','stroke-width':1,'vector-effect':'non-scaling-stroke'}));
+      // Numéro de l'étage, aligné sur la RANGÉE D'OBJECTIFS (pas sur le haut de la
+      // bande, où il semblait appartenir à l'étage du dessus), et collé au bord
+      // GAUCHE DE L'ÉCRAN pour rester visible quand on se déplace.
+      // Taille constante quel que soit le zoom. Gardé même en mode allégé :
+      // il y a au plus quelques étages, ça ne coûte rien.
+      var kz2=Math.max(view.k,0.05);
+      var bordG=(0-view.x)/kz2;                   // bord gauche de l'écran, en coordonnées de l'arbre
+      var tx=svgEl('text',{x:bordG+16/kz2, y:nv.yb+nv.hb/2+7/kz2,
+        'font-size':20/kz2,'font-weight':700,fill:'rgba(26,23,20,.20)'});
+      tx.textContent=String(nv.d+1);
+      gE.appendChild(tx);
+    });
+    // dernière ligne, sous le dernier étage
+    var der=_niveaux[_niveaux.length-1];
+    if(!cull || (der.bas>=visY0 && der.bas<=visY1)){
+      gE.appendChild(svgEl('line',{x1:deb,y1:der.bas,x2:fin,y2:der.bas,
+        stroke:'rgba(26,23,20,.10)','stroke-width':1,'vector-effect':'non-scaling-stroke'}));
+    }
+    g.appendChild(gE);
+  })();
+  // 1) branches (composition) : TOUJOURS du bas du parent vers le haut de l'enfant.
+  //    Le fil ne contourne par le côté QUE si le parent est en dessous ET aligné verticalement
+  //    avec l'enfant (sinon un fil direct traverserait les boîtes). Sinon, courbe douce directe.
+  for(var id in pos){
+    var p=pos[id], n=p.node;
+    if(n.collapsed)continue;
+    var attenueP=!passeFiltre(n);                // filtre : parent hors sélection
+    kids(n.id).forEach(function(c){
+      if(!pos[c.id])return;
+      var attenue = attenueP || !passeFiltre(c); // fil atténué si une extrémité est hors sélection
+      var ph=p.h||NH_MIN, chh=pos[c.id].h||NH_MIN;
+      if(horsEcran(p.x,p.y,ph) && horsEcran(pos[c.id].x,pos[c.id].y,chh))return; // fil invisible
+      var ch=cheminLien(p,pos[c.id]);          // bas du parent -> haut de l'enfant
+      var atFil={d:ch.d,'class':'link','vector-effect':'non-scaling-stroke'};
+      if(attenue)atFil.opacity=0.12;
+      g.appendChild(svgEl('path',atFil));
+    });
+  }
+  // --- PRÉREQUIS : toujours visibles, trait rouge + chevrons vers l'objectif à faire AVANT
+  var drawnDep={};
+  nodes.forEach(function(o){
+    (o.deps||[]).forEach(function(dep){
+      var a=pos[dep], b=pos[o.id];               // a = à faire AVANT, b = à faire APRÈS
+      if(!a||!b)return;
+      var key=dep+'>'+o.id; if(drawnDep[key])return; drawnDep[key]=1;
+      var ha=(a.h||NH_MIN), hb=(b.h||NH_MIN);
+      if(horsEcran(a.x,a.y,ha) && horsEcran(b.x,b.y,hb))return;
+      var att=!!(!passeFiltre(a.node)||!passeFiltre(b.node));
+      var kz=Math.max(view.k,0.02);
+      // « À faire d'abord » est un lien d'arbitrage : il sort par le CÔTÉ.
+      // Il part de celui à faire APRÈS et arrive sur celui à faire AVANT.
+      var ch=cheminLateral(b,a,true), lg2=ch.lg;
+      if(lg2 < 8/kz)return;
+      var ech=echantillonne(ch.segs,simplifie?4:8);
+      var ln=svgEl('path',{d:ch.d,fill:'none',stroke:'#D14520',
+        'stroke-width':1.8,'stroke-linecap':'round','vector-effect':'non-scaling-stroke'});
+      if(att)ln.setAttribute('opacity',0.12);
+      g.appendChild(ln);
+      // taille bornée par la longueur du trait : sinon les chevrons débordent et paraissent détachés
+      var T=Math.min(9/kz, lg2*0.16, 60), L=Math.min(5/kz, lg2*0.09, 34);
+      var pts = (lg2 < 26/kz) ? [0.5] : (lg2 < 60/kz ? [0.35,0.7] : [0.3,0.55,0.8]);
+      pts.forEach(function(f){
+        var q=surChemin(ech,ech.total*f), nx=-q.uy, ny=q.ux;
+        var bx2=q.x-q.ux*T, by2=q.y-q.uy*T;
+        var cv=svgEl('path',{d:'M '+(bx2+nx*L)+' '+(by2+ny*L)+' L '+q.x+' '+q.y+' L '+(bx2-nx*L)+' '+(by2-ny*L),
+          fill:'none',stroke:'#D14520','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'});
+        if(att)cv.setAttribute('opacity',0.12);
+        g.appendChild(cv);
+      });
+    });
+  });
+  // --- AUTRES LIENS : chacun sa couleur, son motif de trait et son bout
+  var drawnRel={};
+  nodes.forEach(function(o){
+    (o.rels||[]).forEach(function(r){
+      var t=lienById(r.t); if(!t)return;
+      var a=pos[o.id], b=pos[r.to]; if(!a||!b)return;
+      var key = t.sym ? (t.id+':'+[o.id,r.to].sort().join('|')) : (t.id+':'+o.id+'>'+r.to);
+      if(drawnRel[key])return; drawnRel[key]=1;
+      var ha=(a.h||NH_MIN), hb=(b.h||NH_MIN);
+      if(horsEcran(a.x,a.y,ha) && horsEcran(b.x,b.y,hb))return;
+      var att=!!(!passeFiltre(a.node)||!passeFiltre(b.node));
+      var kz=Math.max(view.k,0.02);
+      // Lien symétrique (conflit, alternative) : il n'a pas de sens, donc on choisit
+      // le départ pour que le trait aille dans le sens naturel de son axe —
+      // de gauche à droite pour un lien latéral, de haut en bas pour un lien vertical.
+      var dep=a, arr=b, lateral=(t.fam==='arbitre');
+      if(t.sym){
+        if(lateral ? (b.x < a.x) : (b.y < a.y)){ dep=b; arr=a; }
+      }
+      // l'axe dépend de la FAMILLE du lien : ce qui contribue descend (vertical),
+      // ce qui s'arbitre se discute entre voisins (latéral)
+      // « Alimente » appartient à la même famille que la branche noire et dit la
+      // même dépendance : il sort et rentre exactement au même endroit qu'elle,
+      // pile au milieu du bas et du haut. Seuls les liens d'arbitrage sont écartés
+      // le long du bord, pour ne pas se superposer entre eux.
+      var ch=lateral ? cheminLateral(dep,arr,true) : cheminLien(dep,arr,false);
+      var lg2=ch.lg;
+      if(lg2 < 8/kz)return;                      // trop court pour être lisible
+      // on ne découpe la courbe que si on en a besoin : forme ondulée/à picots,
+      // ou marque posée au milieu du trait (conflit, alternative)
+      var milieuRequis=(t.bout==='croix'||t.bout==='cercleVide');
+      var ech=(t.forme!=='droit'||milieuRequis) ? echantillonne(ch.segs,simplifie?6:12) : null;
+      var ln=svgEl('path',{d:traceLien(ch,ech,t.forme,kz),fill:'none',stroke:t.couleur,
+        'stroke-width':(t.ep||1.8),'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'});
+      if(att)ln.setAttribute('opacity',0.12);
+      g.appendChild(ln);
+      // la courbe arrive toujours verticalement : la pointe pointe droit vers le bas
+      var pb={x:ch.arrivee.x,y:ch.arrivee.y}, ux=ch.ux, uy=ch.uy, nx=-uy, ny=ux;
+      var T=Math.min(10/kz, lg2*0.28, 60), L=Math.min(5.5/kz, lg2*0.16, 34);
+      var mil=ech?surChemin(ech,ech.total/2):{x:(ch.depart.x+ch.arrivee.x)/2,y:(ch.depart.y+ch.arrivee.y)/2};
+      var mxs=mil.x, mys=mil.y, bout=null;
+      if(!t.bout){ bout=null; }
+      else if(t.bout==='triangle'){
+        var b1=pb.x-ux*T, c1=pb.y-uy*T;
+        bout=svgEl('path',{d:'M '+pb.x+' '+pb.y+' L '+(b1+nx*L)+' '+(c1+ny*L)+' L '+(b1-nx*L)+' '+(c1-ny*L)+' Z',fill:t.couleur,stroke:'none'});
+      } else if(t.bout==='triangleCreux'){
+        var b2=pb.x-ux*T, c2=pb.y-uy*T;
+        bout=svgEl('path',{d:'M '+pb.x+' '+pb.y+' L '+(b2+nx*L)+' '+(c2+ny*L)+' L '+(b2-nx*L)+' '+(c2-ny*L)+' Z',
+          fill:'var(--s)',stroke:t.couleur,'stroke-width':2,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'});
+      } else if(t.bout==='chevron'){
+        var b3=pb.x-ux*T, c3=pb.y-uy*T;
+        bout=svgEl('path',{d:'M '+(b3+nx*L)+' '+(c3+ny*L)+' L '+pb.x+' '+pb.y+' L '+(b3-nx*L)+' '+(c3-ny*L),
+          fill:'none',stroke:t.couleur,'stroke-width':2.2,'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'});
+      } else if(t.bout==='carre'){
+        var S=Math.min(5/kz,30), b4=pb.x-ux*S*2, c4=pb.y-uy*S*2;
+        bout=svgEl('path',{d:'M '+(b4+nx*S)+' '+(c4+ny*S)+' L '+(b4+nx*S+ux*S*2)+' '+(c4+ny*S+uy*S*2)
+          +' L '+(b4-nx*S+ux*S*2)+' '+(c4-ny*S+uy*S*2)+' L '+(b4-nx*S)+' '+(c4-ny*S)+' Z',fill:t.couleur,stroke:'none'});
+      } else if(t.bout==='croix'){
+        var W=Math.min(6/kz, lg2*0.12, 34);
+        bout=svgEl('path',{d:'M '+(mxs-W)+' '+(mys-W)+' L '+(mxs+W)+' '+(mys+W)
+          +' M '+(mxs+W)+' '+(mys-W)+' L '+(mxs-W)+' '+(mys+W),
+          fill:'none',stroke:t.couleur,'stroke-width':2.6,'stroke-linecap':'round','vector-effect':'non-scaling-stroke'});
+      } else {
+        var R2=Math.min(5/kz,30);
+        bout=svgEl('circle',{cx:mxs,cy:mys,r:R2,fill:'var(--s)',stroke:t.couleur,'stroke-width':2,'vector-effect':'non-scaling-stroke'});
+      }
+      if(bout){ if(att)bout.setAttribute('opacity',0.12); g.appendChild(bout); }
+    });
+  });
+  // 2bis) corde en cours de tirage (depuis une poignée vers le doigt)
+  if(linkDrag && linkPos && pos[linkDrag.from]){
+    var pf=pos[linkDrag.from];
+    var ax=pf.x+NW/2, ay=(linkDrag.side==='bottom') ? pf.y+(pf.h||NH_MIN) : pf.y;
+    var mid=(ay+linkPos.y)/2;
+    g.appendChild(svgEl('path',{d:'M '+ax+' '+ay+' C '+ax+' '+mid+', '+linkPos.x+' '+mid+', '+linkPos.x+' '+linkPos.y,
+      fill:'none',stroke:'var(--ac)','stroke-width':2.5,'stroke-dasharray':'6 4','vector-effect':'non-scaling-stroke','stroke-linecap':'round'}));
+    g.appendChild(svgEl('circle',{cx:linkPos.x,cy:linkPos.y,r:5,fill:'var(--ac)'}));
+  }
+  // 3) nœuds
+  for(var id2 in pos){
+    (function(p){
+      var n=p.node, ch=kids(n.id), hasCh=ch.length>0, col=colFor(n);
+      var horsSelection=!passeFiltre(n);         // filtre : atténué mais toujours visible
+      var H=p.h||NH_MIN;
+      // hors de l'écran : inutile de le dessiner (gros gain sur les grands arbres)
+      if(horsEcran(p.x,p.y,H))return;
+      var grp=svgEl('g',{'class':'node'+(sel===n.id?' sel':''),transform:'translate('+p.x+','+p.y+')','data-id':n.id});
+      if(horsSelection)grp.setAttribute('opacity','0.15');   // reste visible, en retrait
+      // mise en avant "sans suite" : estomper les objectifs qui ont des enfants
+      // mise en avant d'un groupe (catégorie) : estomper les objectifs d'une autre catégorie
+      // ============ ANATOMIE DE LA BOÎTE ============
+      // Règle : UN canal visuel = UN paramètre, et un seul. C'est ce qui rend
+      // l'ensemble lisible au lieu d'une accumulation de repères qui se disputent
+      // les mêmes endroits.
+      //   forme de la boîte ....... type d'objectif (terminal / récurrent / cumulatif)
+      //   fond .................... catégorie
+      //   fond délavé + coche ..... FAIT — et rien d'autre ne délave le fond
+      //   barre verticale à gauche  importance
+      //   halo rouge .............. urgence (date limite) — et RIEN d'autre
+      //   liseré pointillé ........ dans « Cette semaine »
+      //   bandeau du bas .......... avancement (le nombre et sa jauge)
+      //   coin haut-droit ......... ne dépend pas de toi, a une date limite
+      //   étiquette au-dessus ..... ordre (à faire avant / après)
+      //   contour épais ........... objectif sélectionné
+      // Les premiers se voient de loin et restent affichés au dézoom ;
+      // le bandeau du bas et les étiquettes ne s'affichent que de près.
+      var fait=estFait(n);
+      var u=urgency(n);
+      var formeD=boxPath(n.otype,NW,H);
+      // HALO = urgence, exclusivement. Il épouse la forme de la boîte et s'élargit
+      // à mesure que la date approche. (L'importance avait elle aussi son halo rouge :
+      // deux sens pour un même signal, donc aucun des deux ne voulait plus rien dire.)
+      if(u>0){
+        // Halo volontairement court : il déborde d'environ 15 px seulement.
+        // Plus large, les halos de deux objectifs urgents voisins fusionnaient en
+        // une seule tache rouge — justement quand on a le plus besoin d'y voir clair.
+        // De loin, c'est le CONTOUR rouge qui prend le relais : il garde son
+        // épaisseur à l'écran quel que soit le zoom.
+        for(var li=4; li>=1; li--){
+          var ep=li*(3+u*5);
+          grp.appendChild(svgEl('path',{d:formeD,fill:'none',stroke:'#E23B2E',
+            'stroke-width':ep,opacity:((u*0.52)*(1-(li-1)/4)*0.9).toFixed(3),'stroke-linejoin':'round'}));
+        }
+      }
+      // FOND = catégorie. CONTOUR = sélection, et il ne rougit qu'avec l'urgence.
+      var FOND='#FDFAF4';
+      var catObj = n.cat ? catById(n.cat) : null;
+      var fond = catObj ? mixColor(FOND,catObj.color,0.30) : FOND;
+      // FAIT = le fond est DÉLAVÉ. C'est le seul signal porté par le fond lui-même,
+      // donc il survit à n'importe quel zoom : de très loin, un objectif fait est
+      // simplement plus pâle que ses voisins. La coche détaillée, elle, n'est
+      // lisible que de près, comme tout le reste des petits repères.
+      if(fait) fond = mixColor(fond,'#FFFFFF',0.62);
+      var borderCol = (sel===n.id) ? 'var(--ac)' : (u>0 ? mixColor(NEUTRAL,'#E23B2E',u) : (fait ? mixColor(NEUTRAL,'#FFFFFF',0.45) : NEUTRAL));
+      var epaisseur = (sel===n.id) ? 2.6 : 1.4;
+      grp.appendChild(svgEl('path',{'class':'nbox',d:formeD,fill:fond,stroke:borderCol,style:'stroke-width:'+epaisseur,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'}));
+      // DANS « CETTE SEMAINE » = un liseré pointillé qui épouse la boîte. Il ne
+      // dispute sa place à rien : ni le fond, ni le contour, ni un coin.
+      if(n.semaine && !fait){
+        grp.appendChild(svgEl('path',{d:formeD,fill:'none',stroke:'#1A6E8A','stroke-width':2.4,
+          'stroke-dasharray':'5 4','vector-effect':'non-scaling-stroke','stroke-linejoin':'round',opacity:0.95}));
+      }
+      // IMPORTANCE = une seule barre, à gauche : plus elle est large et foncée,
+      // plus l'objectif compte. (Elle parlait avant par quatre canaux à la fois :
+      // trois barres en bas, un liseré, l'épaisseur du contour et un halo.)
+      // Un BANDEAU plein et large, pas un filet translucide : la forme et la couleur
+      // se voient parce qu'elles occupent toute la boîte, l'importance doit jouer
+      // dans la même catégorie. Trois largeurs franches, trois teintes franches.
+      if(n.imp){
+        var barW=[0,7,12,18][n.imp];
+        var barX=(n.otype==='recurrent')?9:4;      // la gélule est très arrondie : on rentre le bandeau
+        var marge=(n.otype==='recurrent')?H*0.22:6;
+        grp.appendChild(svgEl('rect',{x:barX,y:marge,width:barW,height:Math.max(4,H-marge*2),
+          rx:3,fill:['#000','#A9A29A','#6A635B','#1A1714'][n.imp]}));
+      }
+      // TITRE : toujours au même endroit, quels que soient les autres repères.
+      // (Il se décalait avant selon les icônes présentes, ce qui désalignait les boîtes entre elles.)
+      var tx=28;                                 // laisse la place au bandeau d'importance
+      // Titre TOUJOURS complet : la hauteur de la boîte a été calculée pour lui.
+      // (Il était tronqué en mode allégé, alors que la place était bel et bien là.)
+      var lines=wrapTitle(n.title,largeurTitre(n));
+      var t=svgEl('text',{x:tx,'class':'ntitle'});
+      if(fait)t.setAttribute('fill','#8A8578');   // fait : l'encre se retire avec le fond
+      lines.forEach(function(ln,i){
+        var ts=svgEl('tspan',{x:tx,y:22+i*LINE_H}); ts.textContent=ln; t.appendChild(ts);
+      });
+      grp.appendChild(t);
+      var isAfter = (n.deps&&n.deps.length>0);                  // a des prérequis -> vient APRÈS
+      var isBefore = !!estAvant[n.id]; // est prérequis -> vient AVANT (précalculé)
+      // AVANCEMENT (anciennement « répétition »). Deux repères, toujours dessinés,
+      // même de loin — c'est tout l'intérêt d'un nombre plutôt que d'une icône :
+      //  - la JAUGE sur le bord bas, qui donne la proportion d'un coup d'œil ;
+      //  - le NOMBRE « 11/16 », qui donne ce qu'il reste. « 11 sur 16 » ne décide
+      //    pas la même séance que « 3 sur 16 », donc c'est une information à lire,
+      //    pas à devenir un dé illisible.
+      var insJ=(n.otype==='recurrent')?H*0.26:7;
+      if(n.rep&&n.rep.tgt>0){
+        var jw=Math.max(10,NW-insJ*2), jh=4, jy=H-6, part=Math.max(0,Math.min(1,n.rep.cur/n.rep.tgt));
+        grp.appendChild(svgEl('rect',{x:insJ,y:jy,width:jw,height:jh,rx:jh/2,fill:'#1A1714',opacity:0.14}));
+        if(part>0)grp.appendChild(svgEl('rect',{x:insJ,y:jy,width:Math.max(jh,jw*part),height:jh,rx:jh/2,fill:'#1A1714',opacity:0.60}));
+        var sub=svgEl('text',{x:tx,y:H-12,'class':'nsub'});
+        if(fait)sub.setAttribute('fill','#8A8578');
+        sub.textContent=n.rep.cur+'/'+n.rep.tgt; grp.appendChild(sub);
+      }
+      // DE LOIN : le texte et les petits dessins deviennent illisibles quoi qu'on
+      // fasse — un dessin de 17 px à 20 % de zoom fait 3 px. Au lieu de les
+      // effacer, chaque repère prend une FORME GROSSIÈRE, qui occupe de la surface
+      // et rapetissit avec la boîte sans jamais disparaître :
+      //   « pas sous contrôle » -> un coin plein en haut à droite
+      //   « fait »              -> le fond délavé, déjà posé plus haut
+      // De près, ces formes laissent la place aux dessins détaillés.
+      if(simplifie){
+        if(n.ext){
+          var cc=Math.max(9,Math.min(22,H*0.30));
+          var cxd=NW-((n.otype==='cumulatif')?Math.min(22,NW*0.16)*2:0)-3;
+          grp.appendChild(svgEl('path',{d:'M '+(cxd-cc)+' 3 L '+cxd+' 3 L '+cxd+' '+(3+cc)+' Z',
+            fill:'#1A1714',opacity:0.55}));
+        }
+      }
+      if(!simplifie){
+        var kzb=Math.max(view.k,0.05);
+        // Les deux repères sont en HAUT À DROITE, au même endroit que le coin plein
+        // qui les remplace quand on s'éloigne : on les cherche toujours au même endroit.
+        // (La forme en escalier est rentrée sur sa droite en haut : on s'arrête avant.)
+        var dx2=NW-6-((n.otype==='cumulatif')?Math.min(22,NW*0.16)*2:0);
+        var G=17;                                 // glyphes assez grands pour se lire
+        function glyphe(dessiner){
+          var g3=svgEl('g',{transform:'translate('+(dx2-G)+',6)'});
+          // plaque claire derrière : le glyphe reste lisible sur un fond de catégorie
+          g3.appendChild(svgEl('rect',{x:-2,y:-2,width:G+4,height:G+4,rx:4,fill:'#FFFFFF',opacity:0.9}));
+          dessiner(g3); grp.appendChild(g3); dx2-=G+7;
+        }
+        if(n.ext)glyphe(function(g3){            // un dé : carré + trois points
+          g3.appendChild(svgEl('rect',{x:1,y:1,width:15,height:15,rx:3.5,fill:'none',stroke:'#1A1714','stroke-width':1.7,opacity:0.85}));
+          [[4.6,4.6],[8.5,8.5],[12.4,12.4]].forEach(function(pt){
+            g3.appendChild(svgEl('circle',{cx:pt[0],cy:pt[1],r:1.6,fill:'#1A1714',opacity:0.9}));
+          });
+        });
+        if(n.deadline)glyphe(function(g3){       // un calendrier : cadre + anneaux + bandeau
+          g3.appendChild(svgEl('rect',{x:1,y:3,width:15,height:13,rx:2.5,fill:'none',stroke:'#1A1714','stroke-width':1.7,opacity:0.85}));
+          g3.appendChild(svgEl('line',{x1:1,y1:7.5,x2:16,y2:7.5,stroke:'#1A1714','stroke-width':1.7,opacity:0.85}));
+          g3.appendChild(svgEl('line',{x1:5,y1:0.5,x2:5,y2:4.5,stroke:'#1A1714','stroke-width':1.7,'stroke-linecap':'round',opacity:0.85}));
+          g3.appendChild(svgEl('line',{x1:12,y1:0.5,x2:12,y2:4.5,stroke:'#1A1714','stroke-width':1.7,'stroke-linecap':'round',opacity:0.85}));
+        });
+      }
+      // ORDRE : étiquette discrète posée au-dessus de la boîte, pour ne pas
+      // empiéter sur le titre. Le sens exact se lit sur le trait rouge lui-même.
+      if((isAfter||isBefore) && !simplifie){
+        var labels=[];
+        if(isBefore) labels.push('⏱ avant');
+        if(isAfter) labels.push('⏱ après');
+        var ox=tx-6;
+        labels.forEach(function(lb){
+          var w=lb.length*5.2+10;
+          grp.appendChild(svgEl('rect',{x:ox,y:-16,width:w,height:14,rx:7,fill:'#FBF0E9',stroke:'none'}));
+          var lt=svgEl('text',{x:ox+w/2,y:-5.5,'text-anchor':'middle','font-size':8.5,'font-weight':700,fill:'#B4603A'});
+          lt.textContent=lb; grp.appendChild(lt);
+          ox+=w+4;
+        });
+      }
+      // BOUTON « FAIT » : un rond à cocher sur le bord bas, à gauche. Il est posé
+      // SUR LE BORD et non dans la boîte pour deux raisons : il n'entre en
+      // concurrence avec aucun des repères du titre, et sa place ne dépend pas du
+      // contenu — on le trouve toujours au même endroit.
+      // Il est cliquable directement : cocher est l'opération la plus fréquente de
+      // l'application, elle ne doit pas coûter l'ouverture d'un panneau.
+      // Seules les FEUILLES l'ont : l'état d'un objectif qui a des sous-objectifs
+      // est déduit des leurs, le cocher à la main contredirait sa propre structure
+      // (le panneau permet quand même de forcer, en le disant).
+      if(!simplifie && !hasCh){
+        var cg=svgEl('g',{'class':'coche','data-fait':n.id,transform:'translate(18,'+(H+1)+')'});
+        cg.appendChild(svgEl('circle',{cx:0,cy:0,r:10,fill:fait?'#2E7D52':'var(--s)',
+          stroke:fait?'#2E7D52':'var(--bd)','stroke-width':1.5}));
+        cg.appendChild(svgEl('path',{d:'M -4.6 0.3 L -1.3 3.6 L 5 -3.2',fill:'none',
+          stroke:fait?'#FFFFFF':'var(--bd)','stroke-width':2.2,'stroke-linecap':'round','stroke-linejoin':'round'}));
+        grp.appendChild(cg);
+      }
+      // bouton plier/déplier (cercle sous la boîte)
+      if(hasCh && !simplifie){
+        var tg=svgEl('g',{'class':'toggle','data-tog':n.id,transform:'translate('+(NW/2+30)+','+(H+1)+')'});
+        tg.appendChild(svgEl('circle',{cx:0,cy:0,r:9,fill:'var(--s)',stroke:'var(--bd)','stroke-width':1.5}));
+        var tt=svgEl('text',{x:0,y:1,'text-anchor':'middle','dominant-baseline':'middle','font-size':11,fill:'var(--i2)','font-weight':700});
+        tt.textContent=n.collapsed?('+'+ch.length):'−'; tg.appendChild(tt);
+        grp.appendChild(tg);
+      }
+      // poignées de liaison : TOUJOURS affichées (haut et bas). Discrètes au repos,
+      // bien visibles au survol. On attrape le point pour relier, la boîte pour déplacer.
+      if(!pickMode && !simplifie){
+        var actif = (sel===n.id);
+        [['top',NW/2,0],['bottom',NW/2,H]].forEach(function(hd){
+          var g2=svgEl('g',{'class':'handle'+(actif?' on':''),'data-handle':hd[0],'data-hid':n.id,transform:'translate('+hd[1]+','+hd[2]+')'});
+          g2.appendChild(svgEl('circle',{cx:0,cy:0,r:11,fill:'transparent'}));           // zone de prise
+          g2.appendChild(svgEl('circle',{cx:0,cy:0,r:5,fill:'var(--ac)',stroke:'#fff','stroke-width':1.8}));
+          grp.appendChild(g2);
+        });
+      }
+      g.appendChild(grp);
+    })(pos[id2]);
+  }
+}
+
+// ===== recadrage automatique =====
+function fit(){
+  var pos=layout(), ids=Object.keys(pos);
+  // ne cadrer que sur les objectifs réellement affichés (les filtres en masquent une partie)
+  var idsSel=ids.filter(function(id){ return passeFiltre(pos[id].node); });
+  if(idsSel.length)ids=idsSel;   // cadrer sur les objectifs mis en avant
+  if(!ids.length){view={x:30,y:30,k:1};render();return;}
+  var minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+  ids.forEach(function(id){var p=pos[id];minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x+NW);maxY=Math.max(maxY,p.y+(p.h||NH_MIN));});
+  var w=maxX-minX+60, h=maxY-minY+60;
+  var sw=stage.clientWidth, sh=stage.clientHeight;
+  var k=Math.min(sw/w, sh/h, 1.4); if(!isFinite(k)||k<=0)k=1;
+  view.k=k;
+  view.x=(sw-(w-60)*k)/2 - (minX-30)*k;
+  view.y=20 - (minY-30)*k + 6;
+  render();
+}
+
+// ===== zoom & pan tactile/souris + déplacement de nœud =====
+var dragging=false, lastX=0, lastY=0, moved=false, pointers={}, downTarget=null;
+// tirage d'une corde depuis une poignée (haut/bas) pour relier deux objectifs
+var linkDrag=null;   // {from:id, side:'top'|'bottom'}
+var linkPos=null;    // position courante du doigt, en coordonnées de l'arbre
+function ecranVersArbre(cx,cy){
+  var r=stage.getBoundingClientRect();
+  return {x:(cx-r.left-view.x)/view.k, y:(cy-r.top-view.y)/view.k};
+}
+var dragNode=null, dragStartPos=null, frozenPos=null; // nœud attrapé, sa position de départ, instantané du layout
+function dist(a,b){var dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy);}
+var pinchStart=null;
+function nodeIdFromTarget(t){var nd=t&&t.closest&&t.closest('.node');return nd?nd.getAttribute('data-id'):null;}
+stage.addEventListener('pointerdown',function(e){
+  if(!e.target||!e.target.closest)return;
+  if(e.target.closest('.zc')||e.target.closest('.sheet')||e.target.closest('.pickbar')
+     ||e.target.closest('.pal'))return;
+  pointers[e.pointerId]={x:e.clientX,y:e.clientY};
+  var keys=Object.keys(pointers);
+  if(keys.length===1){
+    dragging=true;moved=false;lastX=e.clientX;lastY=e.clientY;downTarget=e.target;
+    // si on appuie sur un nœud (et pas sur son bouton plier), on prépare un déplacement de ce nœud
+    // poignée de liaison saisie -> on tire une corde (pas de déplacement de l'objectif)
+    var hnd=(e.target&&e.target.closest)?e.target.closest('[data-handle]'):null;
+    if(hnd && !pickMode){
+      linkDrag={from:hnd.getAttribute('data-hid'), side:hnd.getAttribute('data-handle')};
+      linkPos=ecranVersArbre(e.clientX,e.clientY);
+      // on capture le pointeur : même si on relâche hors de la zone de l'arbre
+      // (sur la barre du haut, hors de la fenêtre…), le lâcher nous revient
+      // et la corde ne reste pas collée à l'écran.
+      try{stage.setPointerCapture(e.pointerId);}catch(_e){}
+      closeSheet();                 // libère l'écran pendant le tirage de la corde
+      dragNode=null; render(); return;
+    }
+    var nid=nodeIdFromTarget(e.target);
+    var surBouton = e.target.closest && (e.target.closest('[data-tog]')||e.target.closest('[data-fait]'));
+    if(nid && !surBouton && !pickMode){
+      // Figer la position actuelle de TOUS les nœuds (matérialiser fx,fy à leur place affichée).
+      // Ainsi, déplacer un nœud ne peut plus réorganiser les autres : ils sont déjà tous fixés.
+      var lp=layout();
+      nodes.forEach(function(n){
+        if(lp[n.id] && (n.fx==null||n.fy==null)){ n.fx=lp[n.id].x; n.fy=lp[n.id].y; n._autoFixed=true; }
+      });
+      dragNode=nid;
+      dragStartPos=lp[nid]?{x:lp[nid].x,y:lp[nid].y}:{x:0,y:0};
+    } else { dragNode=null; }
+  }
+  else if(keys.length===2){
+    dragging=false;dragNode=null;
+    // on passe en pincement : annuler les fixations temporaires posées par le 1er doigt
+    nodes.forEach(function(n){ if(n._autoFixed){ n.fx=null; n.fy=null; delete n._autoFixed; } });
+    var p=keys.map(function(k){return pointers[k];});pinchStart={d:dist(p[0],p[1]),k:view.k,cx:(p[0].x+p[1].x)/2,cy:(p[0].y+p[1].y)/2,vx:view.x,vy:view.y};
+  }
+});
+stage.addEventListener('pointermove',function(e){
+  if(!pointers[e.pointerId])return;
+  pointers[e.pointerId]={x:e.clientX,y:e.clientY};
+  var keys=Object.keys(pointers);
+  if(keys.length===2&&pinchStart){
+    var p=keys.map(function(k){return pointers[k];});
+    var nd=dist(p[0],p[1]);
+    var nk=Math.max(.05,Math.min(2.5,pinchStart.k*(nd/pinchStart.d)));
+    var r=stage.getBoundingClientRect();
+    var cx=pinchStart.cx-r.left, cy=pinchStart.cy-r.top;
+    view.x=cx-(cx-pinchStart.vx)*(nk/pinchStart.k);
+    view.y=cy-(cy-pinchStart.vy)*(nk/pinchStart.k);
+    view.k=nk; appliquerVue(); return;
+  }
+  if(linkDrag){                                  // une corde est en train d'être tirée
+    linkPos=ecranVersArbre(e.clientX,e.clientY);
+    var sous=document.elementFromPoint(e.clientX,e.clientY);
+    var nd3=sous&&sous.closest?sous.closest('.node'):null;
+    var id3=nd3?nd3.getAttribute('data-id'):null;
+    // La palette reste ouverte tant que le doigt reste dans sa zone (la boîte + la palette,
+    // avec une marge) : sinon elle se refermerait en traversant le vide entre les deux.
+    if(id3&&id3!==linkDrag.from)montrerPalette(id3);
+    else if(palNode&&!dansZonePalette(e.clientX,e.clientY))cacherPalette();
+    var vis=sous&&sous.closest?sous.closest('.pal-c'):null;   // pastille sous le doigt
+    var dej=pal.querySelector('.pal-c.vise');
+    if(dej&&dej!==vis)dej.classList.remove('vise');
+    if(vis)vis.classList.add('vise');
+    moved=true; scheduleRender(); return;
+  }
+  if(dragging){
+    var dx=e.clientX-lastX, dy=e.clientY-lastY;
+    if(Math.abs(dx)+Math.abs(dy)>3)moved=true;
+    if(dragNode && moved){
+      if(sheet.classList.contains('open'))closeSheet();   // le panneau ne gêne plus le déplacement
+      // Appliquer le déplacement à tout le sous-arbre. Le rendu est différé à la prochaine
+      // image (requestAnimationFrame) : quel que soit le nombre d'événements pointermove,
+      // il y a au plus UN rendu par rafraîchissement d'écran, et tous les nœuds sont
+      // repositionnés ensemble dans la même image -> plus de vitesses inégales.
+      // L'horizontal se déplace toujours. Le vertical, seulement pour un objectif
+      // qui ne dépend de rien et dont rien ne dépend : son étage ne voulant rien
+      // dire, autant te laisser le poser où tu veux.
+      var ddx=dx/view.k, ddy=dy/view.k;
+      (function moveSubtree(id,seen){
+        seen=seen||{}; if(seen[id])return; seen[id]=1;
+        var node=byId(id); if(!node)return;
+        if(node.fx==null||node.fy==null){ if(id===dragNode){node.fx=dragStartPos.x;node.fy=dragStartPos.y;} else return; }
+        node.fx+=ddx;
+        if(libreEnHauteur(node))node.fy+=ddy;
+        kids(id).filter(function(c){return mainParent(c)===id;}).forEach(function(c){moveSubtree(c.id,seen);});
+      })(dragNode);
+      lastX=e.clientX; lastY=e.clientY; scheduleRender(); return;
+    }
+    // sinon : déplacer le fond (pan)
+    view.x+=dx; view.y+=dy; lastX=e.clientX; lastY=e.clientY; appliquerVue();
+  }
+});
+// rendu différé : au plus un render() par image, même si de nombreux pointermove arrivent
+var _rafPending=false, _dernierRendu=0;
+function scheduleRender(){
+  if(_rafPending)return;
+  // pendant le déplacement d'un objectif, on plafonne à ~30 images/s :
+  // au-delà, les redessins supplémentaires ne se voient pas mais coûtent cher.
+  if(dragNode && moved){
+    var maintenant=Date.now();
+    if(maintenant-_dernierRendu < 33)return;
+    _dernierRendu=maintenant;
+  }
+  _rafPending=true;
+  (window.requestAnimationFrame||function(f){return setTimeout(f,16);})(function(){_rafPending=false;render();});
+}
+// ===== Relier au geste =====
+// On tire une corde depuis la poignée du bas (ou du haut) d'un objectif.
+// Lâchée sur une boîte, elle pose une branche noire : c'est le cas courant, un seul geste.
+// Pendant le tirage, une palette s'accroche à l'objectif survolé : lâcher sur une de ses
+// pastilles pose ce lien-là. Les huit liens sont donc atteignables par le même geste.
+var pal=document.getElementById('pal'), palNode=null;
+// Après le lâcher, la palette RESTE ouverte sur l'objectif touché : le lien posé
+// est une branche noire, et toucher une pastille le transforme en ce lien-là.
+// palCtx retient de quoi faire cette transformation.
+var palCtx=null;   // {from, side, cible, type} — type = le lien actuellement posé
+function cacherPalette(){ palNode=null; palCtx=null; pal.classList.remove('open'); }
+// Le doigt est-il encore dans la zone de la palette (sa boîte d'ancrage ou la palette) ?
+function dansZonePalette(cx,cy){
+  if(!palNode)return false;
+  var marge=34;
+  function dedans(r){ return !!r && r.width>0 && cx>=r.left-marge && cx<=r.right+marge && cy>=r.top-marge && cy<=r.bottom+marge; }
+  var el=document.querySelector('.node[data-id="'+palNode+'"]');
+  var rn=(el&&el.getBoundingClientRect)?el.getBoundingClientRect():null;
+  return dedans(rn)||dedans(pal.getBoundingClientRect());
+}
+function montrerPalette(nid,forcer){
+  if(palNode===nid && !forcer)return;
+  // pendant le tirage, la source vient de la corde ; après le lâcher, de palCtx
+  var n=byId(nid);
+  var fromId = linkDrag ? linkDrag.from : (palCtx?palCtx.from:null);
+  var side   = linkDrag ? linkDrag.side : (palCtx?palCtx.side:null);
+  var src=fromId?byId(fromId):null;
+  if(!n||!src){cacherPalette();return;}
+  palNode=nid;
+  // la corde part du BAS -> la source est l'objectif de départ ; du HAUT -> c'est l'inverse
+  var de  = (side==='bottom') ? src : n;
+  var vers= (side==='bottom') ? n : src;
+  document.getElementById('pal-h').textContent='« '+de.title+' »  →  « '+vers.title+' »';
+  var actuel = palCtx ? palCtx.type : null;
+  function chip(val,nom,couleur){
+    return '<span class="pal-c'+(actuel===val?' actif':'')+'" data-pal="'+val+'" style="color:'+couleur+';border-color:'+couleur+'">'+esc(nom)+'</span>';
+  }
+  var h='';
+  FAMILLES.forEach(function(f){
+    h+='<div class="pal-s">'+esc(f.nom)+'</div>';
+    // une fois le lien posé, la branche noire devient une pastille comme les autres,
+    // pour pouvoir y revenir après avoir essayé autre chose.
+    if(f.id==='contribue'&&palCtx)h+=chip('compo','Sous-objectif',COUL_COMPO);
+    LIENS.forEach(function(t){ if(t.fam===f.id)h+=chip('rel:'+t.id,t.nom,t.couleur); });
+    // « À faire d'abord » n'est pas dans LIENS (il a son propre champ), mais il appartient
+    // bien à la famille des arbitrages : c'est l'ordre qu'on tranche entre les deux.
+    if(f.id==='arbitre')h+=chip('dep','À faire d\'abord',COUL_DEP);
+  });
+  h+='<div class="pal-f">'+(palCtx
+      ? 'Touche un lien pour le transformer'
+      : 'Lâcher sur la boîte = sous-objectif')+'</div>';
+  document.getElementById('pal-g').innerHTML=h;
+  pal.classList.add('open');
+  placerPalette(nid);
+}
+function placerPalette(nid){
+  var el=document.querySelector('.node[data-id="'+nid+'"]');
+  if(!el||!el.getBoundingClientRect){cacherPalette();return;}
+  var r=el.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+  var w=pal.offsetWidth||252, ht=pal.offsetHeight||100;
+  var left=(r.left-sr.left)+r.width/2-w/2;
+  var top=(r.bottom-sr.top)+10;
+  if(top+ht>sr.height-8)top=(r.top-sr.top)-ht-10;   // pas la place dessous -> on met dessus
+  pal.style.left=Math.max(8,Math.min(Math.max(8,sr.width-w-8),left))+'px';
+  pal.style.top=Math.max(8,top)+'px';
+}
+// Le lien demandé est-il possible ? (on vérifie AVANT de retirer l'ancien,
+// pour ne jamais se retrouver avec aucun lien entre les deux objectifs)
+function lienPossible(src,dst,type){
+  if(type==='compo')return !wouldCompositionCycle(dst.id,src.id);
+  if(type==='dep')return !wouldCycle(src.id,dst.id);
+  return true;
+}
+// Retire le lien d'un type donné entre deux objectifs.
+function retirerLienGeste(src,dst,type){
+  if(type==='compo'){ if(dst.parents)dst.parents=dst.parents.filter(function(p){return p!==src.id;}); }
+  else if(type==='dep'){ if(src.deps)src.deps=src.deps.filter(function(d){return d!==dst.id;}); }
+  else if(type.indexOf('rel:')===0){
+    var t=type.slice(4);
+    if(src.rels)src.rels=src.rels.filter(function(r){return !(r.t===t&&r.to===dst.id);});
+  }
+}
+// Transforme le lien qu'on vient de poser en un autre type, sans redessiner la corde.
+function transformerLien(nouveau){
+  if(!palCtx)return;
+  var from=byId(palCtx.from), cible=byId(palCtx.cible);
+  if(!from||!cible){cacherPalette();return;}
+  if(nouveau===palCtx.type)return;                 // déjà ce lien-là
+  var src=(palCtx.side==='bottom')?from:cible, dst=(palCtx.side==='bottom')?cible:from;
+  if(!lienPossible(src,dst,nouveau)){
+    alert(nouveau==='compo'
+      ? 'Impossible : ça ferait tourner l\'arbre en rond (un objectif se retrouverait sous lui-même).'
+      : 'Impossible : ça ferait une boucle d\'ordre. Les deux objectifs s\'attendraient l\'un l\'autre.');
+    return;
+  }
+  retirerLienGeste(src,dst,palCtx.type);
+  palCtx.type=nouveau;
+  creerLienGeste(palCtx.from,palCtx.side,palCtx.cible,nouveau);   // enregistre et redessine
+  montrerPalette(palCtx.cible,true);               // la palette reste, la pastille active change
+}
+// Toucher une pastille après le lâcher : on transforme le lien.
+pal.addEventListener('click',function(e){
+  var c=e.target&&e.target.closest?e.target.closest('.pal-c'):null;
+  if(!c||!palCtx)return;
+  e.preventDefault(); e.stopPropagation();
+  transformerLien(c.getAttribute('data-pal'));
+});
+// Crée le lien choisi entre les deux objectifs, dans le bon sens.
+function creerLienGeste(fromId,side,cibleId,type){
+  var from=byId(fromId), cn=byId(cibleId);
+  if(!from||!cn||from.id===cn.id)return;
+  var src = (side==='bottom') ? from : cn;     // celui d'où part le trait (par le bas)
+  var dst = (side==='bottom') ? cn : from;     // celui où il arrive (par le haut)
+  if(type==='compo'){
+    if(wouldCompositionCycle(dst.id,src.id)){
+      alert('Impossible : ça ferait tourner l\'arbre en rond (un objectif se retrouverait sous lui-même).');return;
+    }
+    dst.parents=dst.parents||[];
+    if(dst.parents.indexOf(src.id)<0){ dst.parents.push(src.id); src.collapsed=false; heriterDuParent(dst); }
+  } else if(type==='dep'){
+    // le trait part du bas de src et arrive sur le haut de dst : dst est à faire AVANT src
+    if(wouldCycle(src.id,dst.id)){
+      alert('Impossible : ça ferait une boucle d\'ordre. Les deux objectifs s\'attendraient l\'un l\'autre.');return;
+    }
+    src.deps=src.deps||[];
+    if(src.deps.indexOf(dst.id)<0)src.deps.push(dst.id);
+  } else if(type.indexOf('rel:')===0){
+    var t=type.slice(4);
+    if(!lienById(t))return;
+    src.rels=src.rels||[];
+    if(!src.rels.some(function(r){return r.t===t&&r.to===dst.id;}))src.rels.push({t:t,to:dst.id});
+  } else return;
+  save();render();
+}
+function endPtr(e){
+  // --- fin d'un tirage de corde : relier les deux objectifs ---
+  if(linkDrag){
+    var el=document.elementFromPoint(e.clientX,e.clientY);
+    var pastille=el&&el.closest?el.closest('.pal-c'):null;
+    var nd=el&&el.closest?el.closest('.node'):null;
+    // lâché sur une pastille -> ce lien-là, vers l'objectif auquel la palette est accrochée
+    // lâché sur une boîte    -> branche noire (le cas courant, en un seul geste)
+    var cible = pastille ? palNode : (nd?nd.getAttribute('data-id'):null);
+    var type  = pastille ? pastille.getAttribute('data-pal') : 'compo';
+    var from=linkDrag.from, side=linkDrag.side;
+    linkDrag=null; linkPos=null;
+    delete pointers[e.pointerId];
+    if(Object.keys(pointers).length===0){dragging=false;dragNode=null;}
+    // Lâchée dans le vide, la corde ne fait rien : un objectif ne se crée QUE
+    // par le bouton « + Objectif », en haut à gauche.
+    if(cible && cible!==from){
+      creerLienGeste(from,side,cible,type);
+      if(pastille){ cacherPalette(); }
+      else {
+        // lâché sur la boîte : la branche noire est posée, mais la palette RESTE
+        // ouverte pour pouvoir transformer ce lien d'un simple toucher.
+        palCtx={from:from,side:side,cible:cible,type:'compo'};
+        render();                       // les étages ont pu changer : on redessine d'abord
+        montrerPalette(cible,true);     // puis on replace la palette sur la boîte
+        return;
+      }
+    } else cacherPalette();
+    render(); return;
+  }
+  var wasTap = dragging && !moved && !dragNode && Object.keys(pointers).length===1;
+  var wasNodeTap = dragging && !moved && dragNode && Object.keys(pointers).length===1;
+  if(dragNode && moved){
+    // déplacement validé. On GARDE tous les nœuds à leur position figée actuelle
+    // (on ne les libère pas), sinon le recalcul automatique les ferait re-bouger
+    // par rapport au nœud qu'on vient de déplacer. L'image reste donc stable.
+    nodes.forEach(function(n){ delete n._autoFixed; });
+    save();
+  } else if(dragNode && !moved){
+    // simple tap (pas de déplacement) : on annule les fixations temporaires
+    nodes.forEach(function(n){ if(n._autoFixed){ n.fx=null; n.fy=null; delete n._autoFixed; } });
+  }
+  delete pointers[e.pointerId];
+  if(Object.keys(pointers).length<2)pinchStart=null;
+  if(Object.keys(pointers).length===0){dragging=false;dragNode=null;}
+  _rafPending=false; // annuler tout rendu différé en attente
+  if(wasTap||wasNodeTap){ handleTap(downTarget||e.target); }
+  if(!dragNode)render(); // rendu final synchrone : état exact figé
+  else planifierRenduComplet();
+}
+stage.addEventListener('pointerup',endPtr);
+// filet de sécurité : si un lâcher échappe quand même à la zone de l'arbre,
+// on termine proprement le tirage de corde au lieu de la laisser accrochée.
+window.addEventListener('pointerup',function(e){ if(linkDrag)endPtr(e); });
+stage.addEventListener('pointercancel',function(e){linkDrag=null;linkPos=null;cacherPalette();delete pointers[e.pointerId];if(Object.keys(pointers).length<2)pinchStart=null;if(Object.keys(pointers).length===0){dragging=false;dragNode=null;}nodes.forEach(function(n){if(n._autoFixed){n.fx=null;n.fy=null;delete n._autoFixed;}});});
+// molette = zoom (desktop)
+stage.addEventListener('wheel',function(e){
+  e.preventDefault();
+  var r=stage.getBoundingClientRect(), cx=e.clientX-r.left, cy=e.clientY-r.top;
+  var f=e.deltaY<0?1.12:1/1.12;
+  var nk=Math.max(.05,Math.min(2.5,view.k*f));
+  view.x=cx-(cx-view.x)*(nk/view.k); view.y=cy-(cy-view.y)*(nk/view.k); view.k=nk; appliquerVue(); planifierRenduComplet();
+},{passive:false});
+
+// tap sur nœud / toggle (appelé depuis pointerup si le doigt n'a pas bougé)
+function handleTap(target){
+  if(!target)return;
+  cacherPalette();        // toucher ailleurs referme la palette de transformation
+  var tog=target.closest&&target.closest('[data-tog]');
+  if(tog){var n=byId(tog.getAttribute('data-tog'));if(n){n.collapsed=!n.collapsed;save();render();}return;}
+  var cch=target.closest&&target.closest('[data-fait]');
+  if(cch){ basculerFait(cch.getAttribute('data-fait')); return; }
+  var nd=target.closest&&target.closest('.node');
+  if(nd){
+    var id=nd.getAttribute('data-id');
+    if(pickMode&&sel&&id!==sel){
+      var s=byId(sel), other=byId(id);
+      if(pickMode==='dep'){
+        if(s){
+          if(wouldCycle(sel,id)){alert('Impossible : ça ferait une boucle d\'ordre. Les deux objectifs s\'attendraient l\'un l\'autre. Si aucun des deux ne vient vraiment avant, utilise plutôt « Alimente ».');}
+          else{s.deps=s.deps||[];if(s.deps.indexOf(id)<0)s.deps.push(id);}
+        }
+      } else if(pickMode&&pickMode.indexOf('rel:')===0){
+        var typ=pickMode.slice(4);
+        if(s&&id!==sel){
+          s.rels=s.rels||[];
+          var existe=s.rels.some(function(r){return r.t===typ&&r.to===id;});
+          if(!existe)s.rels.push({t:typ,to:id});
+        }
+      } else if(pickMode==='parent'){
+        // l'objet tapé (id) devient un parent SUPPLÉMENTAIRE du nœud sélectionné (sel)
+        if(s){
+          if(wouldCompositionCycle(sel,id)){alert('Impossible : « '+other.title+' » est déjà à l\'intérieur de « '+s.title+' ». Un objectif ne peut pas être rattaché à l\'un de ses propres morceaux.');}
+          else{s.parents=s.parents||[];if(s.parents.indexOf(id)<0){s.parents.push(id);heriterDuParent(s);}}
+        }
+      }
+      pickMode=null;updatePickbar();save();render();openSheet();return;
+    }
+    sel=id;render();openSheet();return;
+  }
+  // tap dans le vide : fermer
+  if(!pickMode){sel=null;render();closeSheet();}
+}
+
+// ===== Panneau d'édition (sheet) =====
+// APPLIQUER EN LOT. C'est le geste qui change le plus le coût de saisie : les
+// paramètres se posent naturellement par paquets — les quatre « trouver personne
+// forte X » sont des frères, les huit habitudes du soir aussi. Sans ça, poser une
+// catégorie sur quatre objectifs demande d'aller les chercher un par un dans un
+// dessin d'une quinzaine d'écrans, et le coût de saisie dépasse le bénéfice.
+// Aucune sélection multiple à apprendre : on s'appuie sur la structure qui est
+// déjà là, la fratrie et la descendance.
+function freresDe(n){
+  var vus={}, out=[];
+  (n.parents||[]).forEach(function(p){
+    kids(p).forEach(function(k){ if(k.id!==n.id && !vus[k.id]){vus[k.id]=1;out.push(k);} });
+  });
+  return out;
+}
+function descendantsDe(n){
+  var out=[], vus={}, pile=kids(n.id).slice();
+  while(pile.length){
+    var k=pile.pop(); if(!k||vus[k.id])continue; vus[k.id]=1; out.push(k);
+    kids(k.id).forEach(function(x){pile.push(x);});
+  }
+  return out;
+}
+function lignesEnLot(n,champ){
+  var fr=freresDe(n).length, de=descendantsDe(n).length;
+  if(!fr && !de)return '';
+  var h='<div class="tog" style="margin-bottom:6px">';
+  if(fr)h+='<span class="tg" data-a="lot" data-champ="'+champ+'" data-cible="freres" style="font-size:11px">Appliquer à ses '+fr+' frère'+(fr>1?'s':'')+'</span>';
+  if(de)h+='<span class="tg" data-a="lot" data-champ="'+champ+'" data-cible="desc" style="font-size:11px">Appliquer à ses '+de+' sous-objectif'+(de>1?'s':'')+'</span>';
+  return h+'</div>';
+}
+function appliquerEnLot(n,champ,cible){
+  var liste=(cible==='freres')?freresDe(n):descendantsDe(n);
+  var v=n[champ];
+  liste.forEach(function(k){
+    k[champ]=v;
+    // le compteur appartient au type « Cumulatif » : il suit le type, partout
+    if(champ==='otype'){
+      if(v==='cumulatif'){ if(!k.rep||!(k.rep.tgt>0))k.rep={cur:0,tgt:(n.rep&&n.rep.tgt)||5}; }
+      else k.rep=null;
+    }
+  });
+  return liste.length;
+}
+var sheet=document.getElementById('sheet');
+function closeSheet(){sheet.classList.remove('open');}
+function openSheet(){
+  if(!sel){closeSheet();return;}
+  var n=byId(sel); if(!n){closeSheet();return;}
+  var ch=kids(n.id), hasCh=ch.length>0;
+  var h='<div class="sh-h"><span class="sh-dot" style="background:'+colFor(n)+'"></span><span class="sh-t">'+esc(n.title)+'</span><button class="sh-x" data-a="close">×</button></div>';
+  var fait=estFait(n);
+  // ============ 1) FAIT ============
+  // En TÊTE du panneau : c'est l'opération la plus fréquente, elle ne doit pas
+  // se trouver au bout d'un défilement. Ce que le mot veut dire dépend du type,
+  // donc le bouton change de libellé avec lui.
+  if(hasCh){
+    // état déduit des sous-objectifs : on le dit, et on laisse la possibilité de
+    // forcer — c'est toi qui décides, pas la structure.
+    var faits=ch.filter(estFait).length;
+    h+='<div class="lbl">Avancement</div>';
+    h+='<div class="hint" style="margin-bottom:6px">'+faits+' de ses '+ch.length+' sous-objectif(s) '+(faits===1?'est fait':'sont faits')+'.'
+      +(fait?' Il est donc considéré comme fait.':'')+'</div>';
+    if(!fait)h+='<div class="tog" style="margin-bottom:8px"><span class="tg" data-a="fait">Le marquer fait quand même</span></div>';
+    else if(n.faitLe)h+='<div class="tog" style="margin-bottom:8px"><span class="tg on" data-a="fait">✓ Marqué fait à la main — annuler</span></div>';
+  } else if(n.otype==='cumulatif'){
+    h+='<div class="lbl">Avancement</div>';
+    if(n.rep&&n.rep.tgt>0){
+      h+='<div class="tog" style="margin-bottom:6px">';
+      h+='<span class="tg" data-a="rep-minus">−</span><span class="tg'+(fait?' on':'')+'" style="cursor:default">'+n.rep.cur+' / '+n.rep.tgt+'</span><span class="tg" data-a="rep-plus">+</span>';
+      h+='</div>';
+      h+='<div class="hint" style="margin-bottom:6px">'+(fait?'Cible atteinte : c\'est fait.':'Il en reste '+(n.rep.tgt-n.rep.cur)+'.')+'</div>';
+    }
+    h+='<div class="ar"><input id="tgt-i" type="number" min="1" value="'+((n.rep&&n.rep.tgt)||5)+'" style="max-width:90px"><span class="hint" style="align-self:center">au total</span><button class="ab" data-a="rep-tgt">OK</button></div>';
+  } else {
+    var motFait = (n.otype==='recurrent') ? 'Fait aujourd\'hui' : 'Fait';
+    h+='<div class="tog" style="margin:2px 0 8px">';
+    h+='<span class="tg'+(fait?' on':'')+'" data-a="fait" style="'+(fait?'background:#2E7D52;border-color:#2E7D52;color:#fff':'')+'">'+(fait?'✓ ':'')+motFait+'</span>';
+    h+='</div>';
+    if(fait&&n.faitLe){
+      var dF=n.faitLe.split('-');
+      h+='<div class="hint" style="margin-bottom:4px">'+(n.otype==='recurrent'?'Fait aujourd\'hui. Remis à zéro demain tout seul.':'Fait le '+dF[2]+'/'+dF[1]+'/'+dF[0]+'.')+'</div>';
+    }
+  }
+  // ============ 2) TYPE ============
+  // Le type d'abord, parce que c'est lui qui décide quelles autres sections ont
+  // un sens : une date limite sur une habitude ne veut rien dire, un compteur sur
+  // un objectif terminal non plus.
+  h+='<div class="lbl">Type d\'objectif (forme)</div>';
+  h+='<div class="tog">';
+  OTYPES.forEach(function(t){
+    h+='<span class="tg'+(n.otype===t.id?' on':'')+'" data-a="set-otype" data-otype="'+t.id+'">'+t.nom+'</span>';
+  });
+  h+='<span class="tg'+(!n.otype?' on':'')+'" data-a="set-otype" data-otype="">Aucun</span>';
+  h+='</div>';
+  if(n.otype){ var ot=otypeById(n.otype); if(ot)h+='<div class="hint" style="margin-bottom:4px">'+ot.desc+'</div>'; }
+  h+=lignesEnLot(n,'otype');
+  // ============ 3) CATÉGORIE ============
+  h+='<div class="lbl">Catégorie (couleur)</div>';
+  h+='<div class="tog">';
+  cats.forEach(function(c){
+    h+='<span class="tg'+(n.cat===c.id?' on':'')+'" data-a="set-cat" data-cat="'+c.id+'" style="'+(n.cat===c.id?'background:'+c.color+';border-color:'+c.color+';color:#fff':'')+'"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+c.color+';margin-right:5px;vertical-align:middle"></span>'+esc(c.name)+'</span>';
+  });
+  h+='<span class="tg'+(!n.cat?' on':'')+'" data-a="set-cat" data-cat="">Aucune</span>';
+  h+='</div>';
+  if(!cats.length)h+='<div class="hint">Aucune catégorie. Crée-les avec le bouton « Catégories » en haut.</div>';
+  h+=lignesEnLot(n,'cat');
+  // ============ 4) CETTE SEMAINE + IMPORTANCE ============
+  // L'importance 1-2-3 ne tranchait rien parce que rien ne la consommait. Elle
+  // sert désormais à ordonner « Cette semaine », et elle n'est proposée que là
+  // où elle peut servir : sur une feuille qui dépend de toi.
+  if(!hasCh && !n.ext){
+    h+='<div class="lbl">Cette semaine</div>';
+    h+='<div class="tog" style="margin-bottom:6px">';
+    h+='<span class="tg'+(n.semaine?' on':'')+'" data-a="toggle-semaine" style="'+(n.semaine?'background:#1A6E8A;border-color:#1A6E8A;color:#fff':'')+'">'+(n.semaine?'✓ Je m\'en occupe':'Je m\'en occupe cette semaine')+'</span>';
+    h+='</div>';
+    if(fait)h+='<div class="hint" style="margin-bottom:4px">Déjà fait : inutile de le mettre dans la liste.</div>';
+    h+='<div class="lbl">Importance</div>';
+    h+='<div class="tog">';
+    IMPS.forEach(function(t){
+      h+='<span class="tg'+(n.imp===t.id?' on':'')+'" data-a="set-imp" data-imp="'+t.id+'">'+t.nom+'</span>';
+    });
+    h+='<span class="tg'+(!n.imp?' on':'')+'" data-a="set-imp" data-imp="">Aucune</span>';
+    h+='</div>';
+    if(n.imp){ var im=impById(n.imp); if(im)h+='<div class="hint" style="margin-bottom:4px">'+im.desc+'</div>'; }
+    h+='<div class="hint" style="margin-bottom:4px">L\'importance sert à classer la liste « Cette semaine ».</div>';
+  }
+  // ============ 5) CE QUI NE DÉPEND PAS DE TOI ============
+  // Ce marqueur décide CE QUI A LE DROIT D'ENTRER dans la liste de la semaine :
+  // sans lui, « voter pour moi » ou « payer les études » restent éligibles, tu ne
+  // les fais pas, et tu le lis comme un échec de ta part.
+  h+='<div class="lbl">Ce qui ne dépend pas de toi</div>';
+  h+='<div class="tog" style="margin-bottom:6px">';
+  h+='<span class="tg'+(n.ext?' on':'')+'" data-a="toggle-ext">Le résultat ne dépend pas que de moi</span>';
+  h+='</div>';
+  if(n.ext)h+='<div class="hint" style="margin-bottom:4px">Tu peux tout faire pour, sans garantie : réponse de quelqu\'un, décision d\'un jury, résultat d\'un tirage. Exclu de « Cette semaine », et jamais compté comme un retard de ta part.</div>';
+  // ============ 6) DATE LIMITE ============
+  // Une date limite n'a de sens que sur ce qui a une fin : une habitude n'en a
+  // pas. On ne la demande donc que là où elle peut changer une décision.
+  if(n.otype!=='recurrent'){
+    h+='<div class="lbl">Date limite</div>';
+    h+='<div class="ar"><input id="dl-i" type="date" value="'+(n.deadline||'')+'" style="flex:1">';
+    h+='<button class="ab r" data-a="dl-clear" id="dl-clear-btn" style="'+(n.deadline?'':'display:none')+'">Retirer</button>';
+    h+='</div>';
+    var jr=daysUntil(n.deadline);
+    var msg = jr===null ? '' : (jr<0 ? 'Échéance dépassée de '+Math.ceil(-jr)+' jour(s)' : (jr<1 ? 'C\'est pour aujourd\'hui !' : 'Dans '+Math.floor(jr)+' jour(s)'));
+    h+='<div class="hint" id="dl-info" style="margin-bottom:4px;color:'+(urgency(n)>0?'#C0392B':'var(--i3)')+'">'+msg+'</div>';
+  }
+  // ============ 7) LIENS ============
+  h+='<div class="lbl">Liens avec d\'autres objectifs</div>';
+  (n.parents||[]).forEach(function(p){
+    var pn=byId(p);
+    if(pn)h+='<div class="dep" style="background:var(--s2);color:#6B6158">Sous-objectif de → '+esc(pn.title)+'<span class="x" data-a="parent-del" data-pid="'+p+'">×</span></div>';
+  });
+  kids(n.id).forEach(function(k){
+    h+='<div class="dep" style="background:var(--s2);color:#6B6158">Contient ← '+esc(k.title)+'<span class="x" data-a="kid-del" data-kid="'+k.id+'">×</span></div>';
+  });
+  (n.rels||[]).forEach(function(r,i){
+    var t=lienById(r.t), cible=byId(r.to);
+    if(t&&cible)h+='<div class="dep" style="background:var(--s2);color:'+t.couleur+'">'+t.nom+' → '+esc(cible.title)+'<span class="x" data-a="rel-del" data-i="'+i+'">×</span></div>';
+  });
+  nodes.forEach(function(o){
+    (o.rels||[]).forEach(function(r){
+      if(r.to!==n.id)return; var t=lienById(r.t); if(!t)return;
+      h+='<div class="dep" style="background:var(--s2);color:'+t.couleur+';opacity:.7">'+t.nom+' ← '+esc(o.title)+'</div>';
+    });
+  });
+  // formulé en toutes lettres : « → » et « ← » seuls prêtaient à confusion pour l'ordre
+  if(n.deps&&n.deps.length){n.deps.forEach(function(d){var dn=byId(d);if(dn)h+='<div class="dep" style="background:var(--s2);color:'+COUL_DEP+'">À faire avant celui-ci : '+esc(dn.title)+'<span class="x" data-a="dep-del" data-dep="'+d+'">×</span></div>';});}
+  nodes.forEach(function(o){
+    if((o.deps||[]).indexOf(n.id)>=0)h+='<div class="dep" style="background:var(--s2);color:'+COUL_DEP+';opacity:.7">À faire après celui-ci : '+esc(o.title)+'</div>';
+  });
+  // mêmes familles que dans la palette, pour n'avoir qu'un seul classement à retenir
+  FAMILLES.forEach(function(f){
+    h+='<div class="sub">'+esc(f.nom)+'</div><div class="tog">';
+    if(f.id==='contribue')h+='<span class="tg" data-a="parent-add" style="color:'+COUL_COMPO+';border-color:'+COUL_COMPO+'">+ Sous-objectif de</span>';
+    LIENS.forEach(function(t){
+      if(t.fam!==f.id)return;
+      h+='<span class="tg" data-a="rel-add" data-t="'+t.id+'" style="color:'+t.couleur+';border-color:'+t.couleur+'">+ '+t.nom+'</span>';
+    });
+    if(f.id==='arbitre')h+='<span class="tg" data-a="dep-add" style="color:'+COUL_DEP+';border-color:'+COUL_DEP+'">+ À faire d\'abord</span>';
+    h+='</div>';
+  });
+  h+='<div class="lbl">Modifier</div>';
+  h+='<div class="ar"><input id="ren-i" value="'+esc(n.title)+'"><button class="ab" data-a="rename">Renommer</button></div>';
+  h+='<div class="ar"><button class="ab r" data-a="del" style="flex:1">🗑 Supprimer cet objectif</button></div>';
+  if(kids(n.id).length)h+='<div class="hint">Ses '+kids(n.id).length+' sous-objectif(s) ne seront pas supprimés : ils resteront, simplement détachés.</div>';
+  sheet.innerHTML=h;
+  sheet.classList.add('open');
+}
+
+// Panneau de gestion des catégories (accessible depuis la barre, sans objectif sélectionné)
+function openCatManager(){
+  sel=null; // pas d'objectif sélectionné en mode gestion
+  var h='<div class="sh-h"><span class="sh-t">Mes catégories</span><button class="sh-x" data-a="close">×</button></div>';
+  h+='<div class="ar"><input id="newcat-i" placeholder="Nouvelle catégorie…" maxlength="24"><button class="ab" data-a="add-cat-global">+ Créer</button></div>';
+  if(!cats.length){
+    h+='<div class="hint" style="margin-top:8px">Aucune catégorie pour l\'instant. Crée-en une ci-dessus, ou depuis un objectif.</div>';
+  } else {
+    h+='<div class="lbl">Toucher une couleur pour la changer · Supprimer pour retirer la catégorie</div>';
+    cats.forEach(function(c){
+      var used=nodes.filter(function(n){return n.cat===c.id;}).length;
+      h+='<div style="background:var(--s2);border-radius:8px;padding:8px 10px;margin-bottom:6px">';
+      h+='<div style="display:flex;align-items:center;gap:7px;margin-bottom:6px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+c.color+'"></span><span style="flex:1;font-size:14px;font-weight:600">'+esc(c.name)+'</span><span class="hint" style="font-size:11px">'+used+' objectif'+(used>1?'s':'')+'</span><button class="ab r" data-a="catdel" data-cat="'+c.id+'" style="font-size:11px;padding:4px 9px">Supprimer</button></div>';
+      h+='<div style="display:flex;gap:5px;flex-wrap:wrap">';
+      CATPAL.forEach(function(col){h+='<span data-a="catcolor" data-cat="'+c.id+'" data-color="'+col+'" style="width:22px;height:22px;border-radius:50%;background:'+col+';cursor:pointer;border:2px solid '+(c.color===col?'var(--ink)':'transparent')+'"></span>';});
+      h+='</div></div>';
+    });
+  }
+  sheet.innerHTML=h;
+  sheet.classList.add('open');
+}
+
+// Centre la vue sur un objectif donné (téléportation), le sélectionne et ouvre son panneau.
+function goToNode(id){
+  var n=byId(id); if(!n){return;}
+  var pos=layout();
+  if(!pos[id]){ // le nœud est peut-être masqué par un ancêtre replié : on déplie la lignée
+    var cur=n, guard={};
+    while(cur){ if(guard[cur.id])break; guard[cur.id]=1;
+      var pr=(cur.parents&&cur.parents[0])?byId(cur.parents[0]):null;
+      if(pr&&pr.collapsed){pr.collapsed=false;}
+      cur=pr;
+    }
+    save(); pos=layout();
+  }
+  if(!pos[id]){return;}
+  var sw=stage.clientWidth, sh=stage.clientHeight;
+  var k=Math.max(0.6, Math.min(1.2, view.k)); // zoom lisible pour arriver sur l'objectif
+  view.k=k;
+  var cx=pos[id].x+NW/2, cy=pos[id].y+(pos[id].h||NH_MIN)/2;
+  view.x = sw/2 - cx*k;
+  view.y = sh/2 - cy*k;
+  sel=id; filterCat=null; filterType=null; filterImp=null; filterDelai=null; filterLeaves2=false; filterEtage=null; filterReste=false; sheetIsGroups=false; render(); openSheet();
+}
+
+// Panneau "Groupes" : liste les catégories ; en sélectionner une met ses objectifs en
+// surbrillance et estompe les autres. "Tout afficher" annule la surbrillance.
+// ===== Panneau « Cette semaine » =====
+// C'est la pièce qui manquait le plus. L'arbre répond très bien à « pourquoi
+// est-ce que ça compte » : on remonte de « ouvrir la fenêtre » jusqu'à l'étage 1.
+// Il ne répondait pas du tout à « je fais quoi maintenant » : les feuilles
+// actionnables sont aux étages 21 à 32 d'un dessin d'une quinzaine d'écrans.
+// Un arbre d'objectifs qui ne sait pas produire une liste courte reste un
+// schéma. L'arbre devient le POURQUOI, cette liste devient le QUOI.
+// Le panneau propose aussi des candidats : sans ça, remplir la liste supposerait
+// d'aller chercher sept boîtes à la main dans tout le dessin.
+function cheminCourt(n){
+  var bouts=[], cur=n, garde=0;
+  while(garde++<40){
+    var p=mainParent(cur); if(!p)break;
+    var pn=byId(p); if(!pn)break;
+    bouts.unshift(pn.title); cur=pn;
+    if(bouts.length>=2)break;
+  }
+  return bouts.join(' › ');
+}
+function openSemaine(){
+  sel=null; sheetIsGroups=false; sheetIsAgenda=false;
+  var liste=laSemaine();
+  var reste=liste.filter(function(n){return !estFait(n);});
+  var h='<div class="sh-h"><span class="sh-t">Cette semaine</span><button class="sh-x" data-a="close">×</button></div>';
+  if(!liste.length){
+    h+='<div class="hint" style="margin:4px 0 10px">Rien de choisi pour l\'instant. L\'arbre dit <i>pourquoi</i> chaque objectif compte ; cette liste dit <i>lequel maintenant</i>. '+MAX_SEMAINE+' au maximum — c\'est la limite qui t\'oblige à choisir.</div>';
+  }else{
+    var libres=MAX_SEMAINE-reste.length;
+    h+='<div class="hint" style="margin:4px 0 10px">'+reste.length+' à faire'
+      +(liste.length>reste.length?' · '+(liste.length-reste.length)+' fait'+((liste.length-reste.length)>1?'s':''):'')
+      +' · '+(libres>0?(libres+' place'+(libres>1?'s':'')+' libre'+(libres>1?'s':'')):'liste pleine')+'</div>';
+    liste.forEach(function(n){
+      var f=estFait(n), col=colFor(n), chem=cheminCourt(n);
+      var jr=daysUntil(n.deadline);
+      var quand = jr===null ? '' : (jr<0?'en retard':(jr<1?'aujourd\'hui':'dans '+Math.floor(jr)+' j'));
+      h+='<div style="display:flex;align-items:center;gap:9px;padding:9px 10px;margin-bottom:5px;background:var(--s2);border-left:4px solid '+col+';border-radius:8px">';
+      h+='<span data-a="sem-fait" data-id="'+n.id+'" title="Cocher" style="flex:0 0 22px;width:22px;height:22px;border-radius:50%;border:1.5px solid '+(f?'#2E7D52':'var(--bd)')+';background:'+(f?'#2E7D52':'transparent')+';color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;cursor:pointer">'+(f?'✓':'')+'</span>';
+      h+='<span data-a="goto" data-id="'+n.id+'" style="flex:1;cursor:pointer">';
+      h+='<span style="font-size:13px;font-weight:600;'+(f?'color:var(--i3);text-decoration:line-through':'')+'">'+esc(n.title)+'</span>';
+      if(chem)h+='<span class="hint" style="display:block;font-size:10.5px;margin-top:1px">'+esc(chem)+'</span>';
+      h+='</span>';
+      if(quand)h+='<span class="hint" style="font-size:11px;color:'+(urgency(n)>0?'#C0392B':'var(--i3)')+'">'+quand+'</span>';
+      h+='<span class="x" data-a="sem-del" data-id="'+n.id+'" title="Retirer de la liste" style="cursor:pointer;color:var(--i3);font-size:16px;padding:0 2px">×</span>';
+      h+='</div>';
+    });
+  }
+  // --- candidats : les feuilles actionnables, les plus pressantes d'abord ---
+  if(reste.length<MAX_SEMAINE){
+    var cand=nodes.filter(function(n){ return actionnable(n) && !n.semaine; })
+      .sort(function(a,b){
+        var ua=urgency(a), ub=urgency(b);
+        if(ua!==ub)return ub-ua;
+        var ia=(a.imp||0), ib=(b.imp||0);
+        if(ia!==ib)return ib-ia;
+        return etageDe(b)-etageDe(a);     // le plus concret d'abord : le plus profond
+      }).slice(0,12);
+    h+='<div class="lbl">À choisir ('+(MAX_SEMAINE-reste.length)+' place'+((MAX_SEMAINE-reste.length)>1?'s':'')+')</div>';
+    if(!cand.length){
+      h+='<div class="hint">Aucun objectif à proposer : toutes tes feuilles sont faites, ou dépendent de quelqu\'un d\'autre.</div>';
+    }else{
+      h+='<div class="hint" style="margin-bottom:6px">Feuilles qui dépendent de toi et restent à faire, les plus pressantes d\'abord.</div>';
+      cand.forEach(function(n){
+        var chem=cheminCourt(n), jr=daysUntil(n.deadline);
+        var quand = jr===null ? '' : (jr<0?'en retard':(jr<1?'aujourd\'hui':'dans '+Math.floor(jr)+' j'));
+        h+='<div style="display:flex;align-items:center;gap:9px;padding:8px 10px;margin-bottom:4px;border:1px solid var(--bd);border-radius:8px">';
+        h+='<span data-a="sem-add" data-id="'+n.id+'" style="flex:0 0 auto;padding:3px 9px;border-radius:12px;background:#1A6E8A;color:#fff;font-size:11px;font-weight:700;cursor:pointer">+</span>';
+        h+='<span data-a="goto" data-id="'+n.id+'" style="flex:1;cursor:pointer">';
+        h+='<span style="font-size:13px;font-weight:600">'+esc(n.title)+'</span>';
+        if(chem)h+='<span class="hint" style="display:block;font-size:10.5px;margin-top:1px">'+esc(chem)+'</span>';
+        h+='</span>';
+        if(quand)h+='<span class="hint" style="font-size:11px;color:'+(urgency(n)>0?'#C0392B':'var(--i3)')+'">'+quand+'</span>';
+        h+='</div>';
+      });
+    }
+  }
+  sheet.innerHTML=h;
+  sheet.classList.add('open');
+}
+// Agenda : tous les objectifs ayant une date limite, regroupés par échéance.
+function openAgenda(){
+  sel=null;
+  var avec=nodes.filter(function(n){return n.deadline && !estFait(n);});
+  avec.sort(function(a,b){ return (daysUntil(a.deadline)||0)-(daysUntil(b.deadline)||0); });
+  var h='<div class="sh-h"><span class="sh-t">Agenda</span><button class="sh-x" data-a="close">×</button></div>';
+  if(!avec.length){
+    h+='<div class="hint" style="margin-top:6px">Aucun objectif n\'a de date limite. Touche un objectif, puis « Date limite » pour en ajouter une.</div>';
+    sheet.innerHTML=h; sheet.classList.add('open'); return;
+  }
+  var groupes=[
+    // « Hors de ton contrôle » remplace l'ancien groupe « Passé », qui dépendait
+    // du marqueur « événement » : ce qui ne dépend pas de toi n'est pas un retard.
+    {nom:'Hors de ton contrôle', test:function(j,n){return j<0&&n.ext;},  couleur:'var(--i3)'},
+    {nom:'En retard',      test:function(j,n){return j<0&&!n.ext;}, couleur:'#B03D26'},
+    {nom:'Aujourd\'hui',   test:function(j){return j>=0&&j<1;},    couleur:'#C0392B'},
+    {nom:'Cette semaine',  test:function(j){return j>=1&&j<=7;},   couleur:'#B07A10'},
+    {nom:'Ce mois-ci',     test:function(j){return j>7&&j<=31;},   couleur:'#185FA5'},
+    {nom:'Plus tard',      test:function(j){return j>31;},         couleur:'var(--i3)'}
+  ];
+  h+='<div class="hint" style="margin:4px 0 10px">'+avec.length+' objectif'+(avec.length>1?'s':'')+' avec une date limite. Touche-en un pour t\'y rendre.</div>';
+  groupes.forEach(function(gr){
+    var liste=avec.filter(function(n){var j=daysUntil(n.deadline); return j!==null&&gr.test(j,n);});
+    if(!liste.length)return;
+    h+='<div class="lbl" style="color:'+gr.couleur+'">'+gr.nom+' · '+liste.length+'</div>';
+    liste.forEach(function(n){
+      var j=daysUntil(n.deadline);
+      var quand = n.ext
+        ? (j<0 ? 'date passée' : (j<1 ? "aujourd'hui" : 'dans '+Math.floor(j)+' j'))
+        : (j<0 ? ('en retard de '+Math.ceil(-j)+' j') : (j<1 ? "aujourd'hui" : 'dans '+Math.floor(j)+' j'));
+      var dt=n.deadline.split('-');
+      var col=colFor(n);
+      h+='<div class="grp-row" data-a="goto" data-id="'+n.id+'" style="display:flex;align-items:center;gap:8px;padding:9px 10px;margin-bottom:5px;background:var(--s2);border-left:4px solid '+col+';border-radius:8px;cursor:pointer">';
+      h+='<span style="font-size:12px;font-weight:700;color:'+gr.couleur+';min-width:46px">'+dt[2]+'/'+dt[1]+'</span>';
+      h+='<span style="flex:1;font-size:13px;font-weight:600">'+esc(n.title)+'</span>';
+      h+='<span class="hint" style="font-size:11px">'+quand+'</span>';
+      h+='</div>';
+    });
+  });
+  sheet.innerHTML=h;
+  sheet.classList.add('open');
+}
+function openGroupsList(){
+  var besoinRendu = (sel!==null);   // il n'y a à redessiner que si l'état change
+  sel=null;
+  function ligne(action,attr,val,libelle,compte,actif,couleur){
+    var h='<div class="grp-row" data-a="'+action+'" '+attr+'="'+val+'" style="display:flex;align-items:center;gap:8px;padding:9px 10px;margin-bottom:5px;background:'+(actif?'var(--s2)':'transparent')+';border:1px solid var(--bd);'+(couleur?'border-left:4px solid '+couleur+';':'')+'border-radius:8px;cursor:pointer">';
+    if(couleur)h+='<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:'+couleur+'"></span>';
+    h+='<span style="flex:1;font-size:13px;font-weight:600">'+libelle+'</span>';
+    if(compte!==null)h+='<span class="hint" style="font-size:11px">'+compte+'</span>';
+    if(actif)h+='<span style="color:var(--ac)">✓</span>';
+    return h+'</div>';
+  }
+  // --- compteurs calculés en une seule passe (au lieu d'un parcours par ligne) ---
+  var cTypes=Object.create(null), cImps=Object.create(null), cCats=Object.create(null),
+      cEtages=Object.create(null), cDelais=new Array(DELAIS.length).fill(0), cFeuilles=0, cReste=0,
+      sansType=0, sansImp=0, sansCat=0, sansDate=0;
+  for(var iC=0;iC<nodes.length;iC++){
+    var nC=nodes[iC];
+    if(nC.otype)cTypes[nC.otype]=(cTypes[nC.otype]||0)+1; else sansType++;
+    if(nC.imp)cImps[nC.imp]=(cImps[nC.imp]||0)+1; else sansImp++;
+    if(!estFait(nC))cReste++;
+    if(nC.cat)cCats[nC.cat]=(cCats[nC.cat]||0)+1; else sansCat++;
+    var eC=etageDe(nC); cEtages[eC]=(cEtages[eC]||0)+1;
+    if(kids(nC.id).length===0)cFeuilles++;
+    if(!nC.deadline)sansDate++;
+    if(nC.deadline){
+      var jC=daysUntil(nC.deadline);
+      if(jC!==null)for(var dC=0;dC<DELAIS.length;dC++){ if(jC<=DELAIS[dC].j)cDelais[dC]++; }
+    }
+  }
+  var h='<div class="sh-h"><span class="sh-t">Afficher / filtrer</span><button class="sh-x" data-a="close">×</button></div>';
+  h+='<div class="hint" style="margin:4px 0 10px">Choisis ce que tu veux voir : seuls les objectifs correspondants restent affichés.</div>';
+
+  h+=ligne('clearfilter','data-x','','Tout afficher',null,!filtreActif(),null);
+
+  // --- avancement ---
+  h+='<div class="lbl">Avancement</div>';
+  h+=ligne('freste','data-x','','Ce qui reste à faire',cReste,filterReste,null);
+  h+=ligne('fleaves','data-x','','Objectifs sans suite',cFeuilles,filterLeaves2,null);
+
+  // --- par étage (profondeur dans l'arbre) ---
+  var emax=etageMax();
+  if(nodes.length){
+    h+='<div class="lbl">Par étage (1 = objectif du haut)</div>';
+    for(var et=1; et<=emax; et++){
+      (function(e){
+        h+=ligne('hetage','data-etage',e,'Étage '+e,cEtages[e]||0,filterEtage===e,null);
+      })(et);
+    }
+  }
+  // --- par type ---
+  h+='<div class="lbl">Par type d\'objectif</div>';
+  OTYPES.forEach(function(t){
+    h+=ligne('hltype','data-otype',t.id,t.nom,cTypes[t.id]||0,filterType===t.id,null);
+  });
+
+  h+=ligne('hltype','data-otype',AUCUN,'— Sans type —',sansType,filterType===AUCUN,null);
+  // --- par importance ---
+  h+='<div class="lbl">Par importance</div>';
+  IMPS.forEach(function(t){
+    h+=ligne('himp','data-imp',t.id,t.nom,cImps[t.id]||0,filterImp===t.id,null);
+  });
+
+  h+=ligne('himp','data-imp',AUCUN,'— Sans importance —',sansImp,filterImp===AUCUN,null);
+  // --- par échéance ---
+  h+='<div class="lbl">Par date limite (à faire d\'ici…)</div>';
+  DELAIS.forEach(function(d){
+    h+=ligne('hdelai','data-delai',d.j,d.nom,cDelais[DELAIS.indexOf(d)],filterDelai===d.j,null);
+  });
+
+  h+=ligne('hdelai','data-delai',AUCUN,'— Sans date limite —',sansDate,filterDelai===AUCUN,null);
+  // --- par catégorie ---
+  h+='<div class="lbl">Par catégorie</div>';
+  if(!cats.length){
+    h+='<div class="hint">Aucune catégorie. Crée-en via le bouton « Catégories ».</div>';
+  }else{
+    cats.forEach(function(c){
+      h+=ligne('hlcat','data-cat',c.id,esc(c.name),cCats[c.id]||0,filterCat===c.id,c.color);
+    });
+  }
+  h+=ligne('hlcat','data-cat',AUCUN,'— Sans catégorie —',sansCat,filterCat===AUCUN,null);
+
+  if(filtreActif()){
+    var restants=nodes.filter(passeFiltre).length;
+    h+= restants===0
+      ? '<div class="hint" style="margin-top:10px;color:#C0392B">Aucun objectif ne correspond : l\'arbre apparaît vide. Touche « Tout afficher » pour revenir.</div>'
+      : '<div class="hint" style="margin-top:10px">'+restants+' objectif'+(restants>1?'s':'')+' affiché'+(restants>1?'s':'')+'.</div>';
+  }
+  sheet.innerHTML=h;
+  sheet.classList.add('open');
+  var gb=document.getElementById('groups-btn'); if(gb)gb.classList.toggle('active',filtreActif());
+  if(besoinRendu)render();   // on ne redessine que si l'affichage a réellement changé
+}
+sheet.addEventListener('input',function(e){
+  if(!sel)return; var n=byId(sel); if(!n)return;
+  if(e.target&&e.target.id==='dl-i'){
+    // on met à jour la valeur et l'arbre, mais SANS reconstruire le panneau
+    // (sinon le champ perd le focus à chaque chiffre et on ne peut pas taper l'année)
+    n.deadline=e.target.value||null; save(); render();
+    var btn=document.getElementById('dl-clear-btn');
+    if(btn)btn.style.display = n.deadline ? '' : 'none';
+    // mettre à jour juste le texte "dans X jours" sans toucher au champ
+    var info=document.getElementById('dl-info');
+    if(info){
+      var jr=daysUntil(n.deadline);
+      if(jr===null){info.textContent='';}
+      else{info.textContent = jr<0 ? ('Échéance dépassée de '+Math.ceil(-jr)+' jour(s)') : (jr<1?'C\'est pour aujourd\'hui !':'Dans '+Math.floor(jr)+' jour(s)');
+           info.style.color = urgency(n)>0 ? '#C0392B' : 'var(--i3)';}
+    }
+  }
+});
+sheet.addEventListener('click',function(e){
+  var el=(e.target&&e.target.closest)?e.target.closest('[data-a]'):null; if(!el)return;
+  var a=el.dataset.a, n=byId(sel);
+  // actions autorisées sans objectif sélectionné (mode gestion des catégories)
+  var globalActions={'close':1,'add-cat-global':1,'catcolor':1,'catdel':1,'goto':1,'hlcat':1,'hltype':1,'clearfilter':1,'himp':1,'hdelai':1,'fleaves':1,'freste':1,'hetage':1,
+                     'sem-fait':1,'sem-del':1,'sem-add':1};
+  if(!n && !globalActions[a])return;
+  function refreshPanel(){ if(sel&&byId(sel))openSheet(); else openCatManager(); }
+  if(a==='close'){sel=null;sheetIsGroups=sheetIsSemaine=sheetIsAgenda=sheetIsCats=false;render();closeSheet();return;}
+  if(a==='goto'){sheetIsSemaine=false;goToNode(el.dataset.id);return;}
+  // --- « Cette semaine » : cocher, retirer, ajouter — sans quitter la liste ---
+  if(a==='sem-fait'){ basculerFait(el.dataset.id); openSemaine(); return; }
+  if(a==='sem-del'){ var sd=byId(el.dataset.id); if(sd)sd.semaine=false; save(); render(); openSemaine(); return; }
+  if(a==='sem-add'){
+    var sa=byId(el.dataset.id);
+    if(sa){
+      if(!placeDansLaSemaine()){
+        alert('« Cette semaine » est pleine ('+MAX_SEMAINE+' objectifs).\n\nC\'est voulu : une liste de vingt choses ne se fait pas. Retires-en un, ou coches-en un comme fait.');
+        return;
+      }
+      sa.semaine=true; save(); render();
+    }
+    openSemaine(); return;
+  }
+  function filtreApplique(){                     // ferme le panneau et recadre sur la sélection
+    var gb=document.getElementById('groups-btn'); if(gb)gb.classList.toggle('active',filtreActif());
+    sheetIsGroups=false; closeSheet(); fit();
+  }
+  if(a==='hlcat'){ var cid=el.dataset.cat||null; filterCat=(filterCat===cid)?null:cid; filtreApplique(); return; }
+  if(a==='hltype'){ var ot=el.dataset.otype||null; filterType=(filterType===ot)?null:ot; filtreApplique(); return; }
+  if(a==='himp'){ var rv=el.dataset.imp; var iv=(rv===AUCUN)?AUCUN:parseInt(rv,10); filterImp=(filterImp===iv)?null:iv; filtreApplique(); return; }
+  if(a==='freste'){ filterReste=!filterReste; filtreApplique(); return; }
+  if(a==='hdelai'){ var rd=el.dataset.delai; var dv=(rd===AUCUN)?AUCUN:parseInt(rd,10); filterDelai=(filterDelai===dv)?null:dv; filtreApplique(); return; }
+  if(a==='fleaves'){ filterLeaves2=!filterLeaves2; filtreApplique(); return; }
+  if(a==='hetage'){ var ev2=parseInt(el.dataset.etage,10); filterEtage=(filterEtage===ev2)?null:ev2; filtreApplique(); return; }
+  if(a==='clearfilter'){ filterCat=null; filterType=null; filterImp=null; filterDelai=null; filterLeaves2=false; filterEtage=null; filterReste=false; filtreApplique(); return; }
+  if(a==='dl-clear'){n.deadline=null;save();render();openSheet();return;}
+  if(a==='toggle-ext'){
+    n.ext=!n.ext;
+    if(n.ext)n.semaine=false;      // ce qui ne dépend pas de toi sort de la liste
+    save();render();openSheet();return;
+  }
+  if(a==='fait'){ basculerFait(sel); return; }
+  if(a==='toggle-semaine'){
+    if(!n.semaine && !placeDansLaSemaine()){
+      alert('« Cette semaine » est pleine ('+MAX_SEMAINE+' objectifs).\n\nC\'est voulu : une liste de vingt choses ne se fait pas, et choisir est justement ce que l\'arbre ne savait pas te faire faire. Retire-en un, ou coche-en un comme fait.');
+      return;
+    }
+    n.semaine=!n.semaine; save(); render(); openSheet(); return;
+  }
+  if(a==='lot'){
+    // deux temps, comme la suppression : appliquer une valeur à quinze objectifs
+    // d'un coup ne doit pas pouvoir se faire par un effleurement.
+    if(el.dataset.c!=='1'){
+      el.dataset.c='1'; var avant=el.textContent; el.textContent='Confirmer ?';
+      setTimeout(function(){ if(el.dataset.c==='1'){el.dataset.c='';el.textContent=avant;} },2500);
+      return;
+    }
+    appliquerEnLot(n,el.dataset.champ,el.dataset.cible);
+    save();render();openSheet();return;
+  }
+  if(a==='set-cat'){n.cat=el.dataset.cat||null;save();render();openSheet();return;}
+  if(a==='set-otype'){
+    var neuf=el.dataset.otype||null;
+    n.otype=neuf;
+    // le compteur appartient au type « Cumulatif » : il apparaît avec lui et part avec lui
+    if(neuf==='cumulatif'){ if(!n.rep||!(n.rep.tgt>0))n.rep={cur:0,tgt:5}; }
+    else n.rep=null;
+    save();render();openSheet();return;
+  }
+  if(a==='set-imp'){n.imp=el.dataset.imp?parseInt(el.dataset.imp,10):null;save();render();openSheet();return;}
+  if(a==='rel-add'){pickMode='rel:'+el.dataset.t;updatePickbar();return;}
+  if(a==='rel-del'){n.rels=(n.rels||[]).filter(function(x,i){return i!==parseInt(el.dataset.i,10);});save();render();openSheet();return;}
+  if(a==='add-cat-global'){var ci2=document.getElementById('newcat-i');var nm2=ci2?ci2.value.trim():'';if(!nm2)return;var color2=CATPAL[cats.length%CATPAL.length];addCat(nm2,color2);save();render();openCatManager();return;}
+  if(a==='catcolor'){var c=catById(el.dataset.cat);if(c){c.color=el.dataset.color;save();render();refreshPanel();}return;}
+  if(a==='catdel'){var cid=el.dataset.cat;if(el.dataset.c==='1'){delCat(cid);save();render();refreshPanel();}else{el.dataset.c='1';el.textContent='Confirmer ?';setTimeout(function(){if(el.dataset.c==='1'){el.dataset.c='';el.textContent='Supprimer';}},2500);}return;}
+  if(a==='rep-plus'){if(n.rep){n.rep.cur=Math.min(n.rep.cur+1,n.rep.tgt);}save();render();openSheet();return;}
+  if(a==='rep-minus'){if(n.rep){n.rep.cur=Math.max(n.rep.cur-1,0);}save();render();openSheet();return;}
+  if(a==='rep-tgt'){
+    var ti=document.getElementById('tgt-i');
+    if(ti){var v=parseInt(ti.value,10);
+      if(v>0){ if(!n.rep)n.rep={cur:0,tgt:v}; else {n.rep.tgt=v; if(n.rep.cur>v)n.rep.cur=v;} }}
+    save();render();openSheet();return;
+  }
+  if(a==='dep-add'){pickMode='dep';updatePickbar();return;}
+  if(a==='dep-del'){if(n.deps)n.deps=n.deps.filter(function(d){return d!==el.dataset.dep;});save();render();openSheet();return;}
+  if(a==='parent-add'){pickMode='parent';updatePickbar();return;}
+  if(a==='parent-del'){detacher(n.id,el.dataset.pid);openSheet();return;}
+  if(a==='kid-del'){detacher(el.dataset.kid,n.id);openSheet();return;}
+  if(a==='rename'){var ri=document.getElementById('ren-i');var v=ri.value.trim();if(v)n.title=v;save();render();openSheet();return;}
+  if(a==='del'){
+    if(el.dataset.c==='1'){delNode(sel);}
+    else{el.dataset.c='1';el.textContent='Confirmer la suppression ?';setTimeout(function(){if(el.dataset.c==='1'){el.dataset.c='';el.textContent='🗑 Supprimer cet objectif';}},2500);}
+    return;
+  }
+});
+// Détacher un objectif de l'un de ses parents (couper une branche normale).
+// Rien n'est supprimé : si c'était son dernier parent, il devient un objectif libre,
+// posé exactement là où il était pour qu'il ne saute pas ailleurs dans l'arbre.
+function detacher(childId,parentId){
+  var c=byId(childId); if(!c||!c.parents) return;
+  if(c.parents.indexOf(parentId)<0) return;
+  var seul=(c.parents.length===1);
+  if(seul && c.fx==null){
+    var pos=layout();
+    if(pos[childId]){c.fx=pos[childId].x;c.fy=pos[childId].y;}
+  }
+  c.parents=c.parents.filter(function(p){return p!==parentId;});
+  save();render();
+}
+function delNode(id){
+  // On supprime UNIQUEMENT cet objectif. Ses sous-objectifs ne sont jamais supprimés :
+  // ils sont simplement détachés et deviennent des objectifs libres (sans parent).
+  var enfantsDetaches=kids(id).filter(function(k){
+    return (k.parents||[]).filter(function(p){return p!==id;}).length===0;
+  });
+  // garder leur position à l'écran pour qu'ils ne sautent pas ailleurs
+  var posAvant=layout();
+  enfantsDetaches.forEach(function(k){
+    if(posAvant[k.id] && k.fx==null){ k.fx=posAvant[k.id].x; k.fy=posAvant[k.id].y; }
+  });
+  nodes=nodes.filter(function(n){return n.id!==id;});
+  // retirer toutes les références à l'objectif supprimé
+  nodes.forEach(function(n){
+    if(n.parents)n.parents=n.parents.filter(function(p){return p!==id;});
+    if(n.deps)n.deps=n.deps.filter(function(d){return d!==id;});
+    if(n.rels)n.rels=n.rels.filter(function(r){return r.to!==id;});
+  });
+  sel=null;save();render();closeSheet();
+}
+
+// pickbar (mode "choisir un objectif à relier")
+var pickbar=document.getElementById('pickbar');
+function updatePickbar(){
+  if(pickMode){
+    var n=byId(sel);
+    var tRel = (pickMode&&pickMode.indexOf('rel:')===0) ? lienById(pickMode.slice(4)) : null;
+    var txt = tRel
+      ? 'Touche l\'objectif à relier — '+tRel.nom.toLowerCase()
+      : pickMode==='dep'
+      ? 'Touche l\'objectif à faire AVANT « '+(n?n.title:'')+' »'
+      : pickMode==='parent'
+      ? 'Touche l\'objectif DONT « '+(n?n.title:'')+' » est un sous-objectif'
+      : 'Touche l\'objectif qui ALIMENTE en permanence « '+(n?n.title:'')+' »';
+    document.getElementById('pick-txt').textContent=txt;
+    pickbar.classList.add('open');closeSheet();
+  } else {pickbar.classList.remove('open');}
+}
+document.getElementById('pick-cancel').onclick=function(){pickMode=null;updatePickbar();openSheet();};
+
+// ===== barre du haut =====
+// Créer un objectif libre (sans parent), placé au centre de la vue actuelle.
+// Capture rapide : on écrit ce qu'on doit faire, Entrée, c'est enregistré.
+// L'objectif est créé libre (sans lien) ; on le rattachera plus tard, au calme.
+var quick=document.getElementById('quick');
+function ouvrirCapture(){
+  quick.classList.add('open'); closeSheet(); sel=null;
+  var i=document.getElementById('quick-i'); i.value='';
+  dessinerPastilles();
+  setTimeout(function(){i.focus();},30);
+}
+function fermerCapture(){ quick.classList.remove('open'); }
+// Amène un objectif dans l'écran, en déplaçant la vue le moins possible.
+function amenerEnVue(id){
+  var p=layout()[id]; if(!p)return;
+  var sw=stage.clientWidth||0, sh=stage.clientHeight||0; if(!sw||!sh)return;
+  var m=60;                                     // marge de confort autour de la boîte
+  var gx=p.x*view.k+view.x, gy=p.y*view.k+view.y;
+  var lg=NW*view.k, ht=(p.h||NH_MIN)*view.k;
+  if(gx<m)view.x+=m-gx; else if(gx+lg>sw-m)view.x-=(gx+lg)-(sw-m);
+  if(gy<m)view.y+=m-gy; else if(gy+ht>sh-m)view.y-=(gy+ht)-(sh-m);
+  appliquerVue();
+}
+// Pastilles de la barre de création : type et catégorie, posés d'un clic au
+// moment où on écrit le titre. Le choix reste armé d'un objectif au suivant —
+// quand on crée ses huit habitudes du soir, on ne reclique pas « Récurrent »
+// huit fois.
+var qType=null, qCat=null;
+function dessinerPastilles(){
+  var rt=document.getElementById('q-types'), rc=document.getElementById('q-cats');
+  if(!rt||!rc)return;
+  var h='<span class="ql">Type</span>';
+  OTYPES.forEach(function(t){
+    h+='<span class="qt'+(qType===t.id?' on':'')+'" data-qt="'+t.id+'">'+t.nom+'</span>';
+  });
+  h+='<span class="qt'+(!qType?' on':'')+'" data-qt="">Aucun</span>';
+  rt.innerHTML=h;
+  if(!cats.length){ rc.innerHTML=''; return; }
+  var h2='<span class="ql">Catégorie</span>';
+  cats.forEach(function(c){
+    h2+='<span class="qt'+(qCat===c.id?' on':'')+'" data-qc="'+c.id+'" style="'+(qCat===c.id?'background:'+c.color+';border-color:'+c.color+';color:#fff':'')+'">'+esc(c.name)+'</span>';
+  });
+  h2+='<span class="qt'+(!qCat?' on':'')+'" data-qc="">Aucune</span>';
+  rc.innerHTML=h2;
+}
+document.getElementById('quick').addEventListener('click',function(e){
+  var t=e.target&&e.target.closest?e.target.closest('[data-qt],[data-qc]'):null;
+  if(!t)return;
+  if(t.hasAttribute('data-qt')) qType=t.getAttribute('data-qt')||null;
+  else qCat=t.getAttribute('data-qc')||null;
+  dessinerPastilles();
+  var i=document.getElementById('quick-i'); if(i)i.focus();
+});
+function capturer(){
+  var i=document.getElementById('quick-i');
+  var titre=i.value.trim();
+  if(!titre){ fermerCapture(); return; }
+  var n=newNode(titre,null);
+  n.otype=qType; n.cat=qCat;
+  if(qType==='cumulatif')n.rep={cur:0,tgt:5};
+  var sw=stage.clientWidth, sh=stage.clientHeight;
+  n.fx=(sw/2-view.x)/view.k-NW/2;              // à l'aplomb du centre de la vue
+  n.fy=(sh/2-view.y)/view.k-NH_MIN/2;
+  // Un objectif sans parent est sur l'étage du haut : on le pose donc à côté des
+  // autres, et pas dessus. On cherche la première place libre vers la droite.
+  // On compare aux positions RÉELLEMENT occupées sur cet étage — y compris celles
+  // calculées automatiquement, pas seulement celles posées à la main.
+  var posAct=layout(), occupes=[];
+  for(var idc in posAct){ if(posAct[idc].depth===0) occupes.push(posAct[idc].x); }
+  var secu=0;
+  while(secu++<800 && occupes.some(function(x){return Math.abs(x-n.fx)<NW+HGAP;})) n.fx+=NW+HGAP;
+  nodes.push(n);
+  sel=n.id;                                     // mis en évidence, sans ouvrir son panneau
+  save(); render();
+  amenerEnVue(n.id);                            // sinon on ne le verrait pas apparaître
+  i.value=''; i.focus();                        // prêt pour le suivant
+}
+document.getElementById('new-btn').onclick=function(){
+  if(quick.classList.contains('open'))fermerCapture(); else ouvrirCapture();
+};
+document.getElementById('quick-ok').onclick=capturer;
+document.getElementById('quick-x').onclick=fermerCapture;
+document.getElementById('quick-i').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){e.preventDefault();capturer();}
+  if(e.key==='Escape'){fermerCapture();}
+});
+// Les quatre panneaux de la barre se comportent tous pareil : un deuxième appui
+// sur LE MÊME bouton referme, un appui sur un AUTRE bascule vers son panneau.
+// (Avant, ouvrir « Catégories » par-dessus un panneau déjà ouvert ne faisait que
+//  tout refermer : il fallait cliquer deux fois sans savoir pourquoi.)
+function basculerPanneau(drapeau,ouvrir){
+  var memePanneau = sheet.classList.contains('open') && !sel && drapeau==='semaine' && sheetIsSemaine
+    || sheet.classList.contains('open') && !sel && drapeau==='agenda'  && sheetIsAgenda
+    || sheet.classList.contains('open') && !sel && drapeau==='groupes' && sheetIsGroups
+    || sheet.classList.contains('open') && !sel && drapeau==='cats'    && sheetIsCats;
+  sheetIsSemaine=sheetIsAgenda=sheetIsGroups=sheetIsCats=false;
+  if(memePanneau){ closeSheet(); return; }
+  if(drapeau==='semaine')sheetIsSemaine=true;
+  else if(drapeau==='agenda')sheetIsAgenda=true;
+  else if(drapeau==='groupes')sheetIsGroups=true;
+  else sheetIsCats=true;
+  ouvrir();
+}
+document.getElementById('semaine-btn').onclick=function(){ basculerPanneau('semaine',openSemaine); };
+document.getElementById('agenda-btn').onclick=function(){ basculerPanneau('agenda',openAgenda); };
+document.getElementById('cats-btn').onclick=function(){ basculerPanneau('cats',openCatManager); };
+document.getElementById('groups-btn').onclick=function(){ basculerPanneau('groupes',openGroupsList); };
+
+// ===== Exporter / Importer (transfert d'un navigateur à l'autre) =====
+// L'export réutilise exactement le format de sauvegarde (pack) : tout est inclus,
+// objectifs, liens, catégories, notes, dates limites, positions.
+document.getElementById('export-btn').onclick=function(){
+  try{
+    var data=pack();
+    var blob=new Blob([data],{type:'application/json'});
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    var d=new Date(), pad=function(v){return ('0'+v).slice(-2);};
+    a.href=url;
+    a.download='arbre-objectifs-'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  }catch(e){ alert('Export impossible : '+e.message); }
+};
+document.getElementById('import-btn').onclick=function(){ document.getElementById('import-file').click(); };
+document.getElementById('import-file').onchange=function(e){
+  var f=e.target.files&&e.target.files[0]; if(!f)return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    var parsed;
+    // 1) le fichier doit être un JSON lisible
+    try{ parsed=JSON.parse(reader.result); }
+    catch(err){ alert('Ce fichier n\'est pas lisible. Choisis le fichier .json créé par « Exporter ».'); e.target.value=''; return; }
+    // 2) il doit avoir la bonne forme (tableau de nœuds), ancien format accepté
+    var newNodes=null, newCats=[];
+    if(Array.isArray(parsed)) { newNodes=parsed; }
+    else if(parsed && Array.isArray(parsed.nodes)) { newNodes=parsed.nodes; newCats=Array.isArray(parsed.cats)?parsed.cats:[]; }
+    if(!newNodes){ alert('Ce fichier ne contient pas d\'arbre d\'objectifs.'); e.target.value=''; return; }
+    // 3) chaque nœud doit avoir au minimum un identifiant et un titre
+    var valide=newNodes.every(function(n){return n && typeof n.id==='string' && typeof n.title==='string';});
+    if(!valide){ alert('Ce fichier semble abîmé (objectifs invalides). Rien n\'a été changé.'); e.target.value=''; return; }
+    // 4) confirmation si l'arbre actuel n'est pas vide (on ne détruit rien sans accord)
+    if(nodes.length && !confirm('Importer remplacera l\'arbre actuel ('+nodes.length+' objectif(s)) par celui du fichier ('+newNodes.length+' objectif(s)). Continuer ?')){ e.target.value=''; return; }
+    // 5) appliquer + migration des champs manquants (mêmes règles qu'au chargement)
+    nodes=newNodes; cats=newCats;
+    migrerTout(nodes);   // exactement les mêmes règles qu'au chargement
+    sel=null; closeSheet(); saveNow();
+    if(roots().length)fit(); else render();
+    alert('Import réussi : '+nodes.length+' objectif(s) et '+cats.length+' catégorie(s).');
+    e.target.value='';
+  };
+  reader.onerror=function(){ alert('Lecture du fichier impossible.'); e.target.value=''; };
+  reader.readAsText(f);
+};
+document.getElementById('z-in').onclick=function(){zoomCenter(1.2);};
+document.getElementById('z-out').onclick=function(){zoomCenter(1/1.2);};
+document.getElementById('z-reset').onclick=function(){view.k=1;render();};
+function zoomCenter(f){var cx=stage.clientWidth/2,cy=stage.clientHeight/2;var nk=Math.max(.05,Math.min(2.5,view.k*f));view.x=cx-(cx-view.x)*(nk/view.k);view.y=cy-(cy-view.y)*(nk/view.k);view.k=nk;appliquerVue();planifierRenduComplet();}
+
+document.addEventListener('keydown',function(e){
+  if(e.key==='Enter'){
+    if(e.target.id==='newcat-i'){var bc=sheet.querySelector('[data-a="add-cat-global"]');if(bc)bc.click();}
+    else if(e.target.id==='ren-i'){var b2=sheet.querySelector('[data-a="rename"]');if(b2)b2.click();}
+  }
+  if(e.key==='Escape'){
+    if(palNode){cacherPalette();}
+    else if(pickMode){pickMode=null;updatePickbar();openSheet();}
+    else if(sel){sel=null;render();closeSheet();}
+  }
+});
+window.addEventListener('resize',render);
+
+// premier rendu
+rebuildIndex();                 // index + rangement, tout est déclaré à ce stade
+if(roots().length)fit(); else render();
+// rafraîchir l'effet d'urgence quand le temps passe (toutes les heures), sans déranger un déplacement
+setInterval(function(){ if(!dragNode && !pinchStart){ var hasDl=nodes.some(function(n){return n.deadline;}); if(hasDl)render(); } },3600000);
+</script>
+<!-- Assistant IA local (Ollama) : se branche sur l'app sans modifier son code -->
+<script src="journee.js"></script>
+<script src="ia.js"></script>
+<!-- Hors connexion : le service worker garde une copie de l'app -->
+<script>
+if('serviceWorker' in navigator && !window.Capacitor){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+</script>
+</body>
+</html>
