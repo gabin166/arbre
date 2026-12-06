@@ -18,6 +18,7 @@
   var DEFAUTS = {
     URL_OLLAMA: 'http://localhost:11434', // Ollama, dans Termux sur le Xiaomi 14
     URL_HUB: 'http://localhost:8765', // hub Pronote, dans Termux aussi
+    MOTEUR: 'auto', // 'auto' : l'IA en ligne (Groq, via le hub) si une clé est enregistrée, sinon celle du téléphone ; 'local' : toujours le téléphone
     MODELE: 'qwen3.5:4b', // bon compromis sur téléphone ; essaie 'qwen3.5:9b' si tu acceptes d'attendre
     MODELE_EMBEDDINGS: 'embeddinggemma',
     PRENOM: 'Gabriel',
@@ -234,7 +235,48 @@
     return { ok: manquants.length === 0, manquants: manquants };
   }
 
-  async function discuter(messages, outils) {
+  // ---------- IA en ligne (Groq) : le hub relaie, la clé reste dans Termux ----------
+  var etatEnLigne = null; // réponse du hub à /api/ia/etat : { cle, modeles, aujourdhui… }
+  function enLigneActif(opts) {
+    return CONFIG.MOTEUR !== 'local' && !(opts && opts.moteur === 'local') && !!(etatEnLigne && etatEnLigne.cle);
+  }
+  var CONSEILS_EN_LIGNE = {
+    LIMITE: "La limite gratuite se recharge au fil de la journée. En attendant, tu peux utiliser l'IA du téléphone (lente).",
+    HORS_LIGNE: "Sans Internet, seule l'IA du téléphone marche (lente).",
+    CLE_REFUSEE: 'Sur http://localhost:8765, efface la clé puis colles-en une nouvelle.',
+    PAS_DE_CLE: "Ajoute ta clé Groq sur http://localhost:8765, ou utilise l'IA du téléphone (lente).",
+  };
+  async function appelerEnLigne(corps) {
+    var ctrl = new AbortController();
+    var minuteur = setTimeout(function () {
+      ctrl.abort();
+    }, 120000);
+    var rep;
+    try {
+      rep = await fetch(CONFIG.URL_HUB + '/api/ia/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps), signal: ctrl.signal });
+    } catch (e) {
+      var err =
+        e && e.name === 'AbortError'
+          ? erreurIA("L'IA en ligne met trop de temps à répondre.", 'Réessaie dans un instant.')
+          : erreurIA('Impossible de joindre le hub.', 'Dans Termux, lance « bash ~/hub-pronote/demarrer.sh ».');
+      err.repli = true;
+      throw err;
+    } finally {
+      clearTimeout(minuteur);
+    }
+    var json = await rep.json().catch(function () {
+      return {};
+    });
+    if (!rep.ok) {
+      var x = erreurIA(json.erreur || 'Erreur du hub ' + rep.status, CONSEILS_EN_LIGNE[json.code] || '');
+      x.repli = json.code !== 'CLE_REFUSEE';
+      if (json.code === 'PAS_DE_CLE') etatEnLigne = { cle: false };
+      throw x;
+    }
+    return json;
+  }
+
+  async function discuter(messages, outils, opts) {
     var corps = {
       model: CONFIG.MODELE,
       messages: messages,
@@ -244,13 +286,19 @@
     if (outils && outils.length) corps.tools = outils;
     if (CONFIG.REFLEXION !== null) corps.think = CONFIG.REFLEXION;
     if (CONFIG.GARDER_EN_MEMOIRE) corps.keep_alive = CONFIG.GARDER_EN_MEMOIRE;
+    if (enLigneActif(opts)) {
+      var r = await appelerEnLigne(corps);
+      if (r.moteur && r.moteur.aujourdhui && etatEnLigne) etatEnLigne.aujourdhui = r.moteur.aujourdhui;
+      return { message: r.message || { role: 'assistant', content: '' }, contextePlein: false, moteur: (r.moteur && r.moteur.modele) || 'en ligne' };
+    }
     var rep = await appeler('/api/chat', corps);
     var lus = rep.prompt_eval_count || 0;
-    return { message: rep.message || { role: 'assistant', content: '' }, contextePlein: lus >= Number(CONFIG.CONTEXTE) * 0.95 };
+    return { message: rep.message || { role: 'assistant', content: '' }, contextePlein: lus >= Number(CONFIG.CONTEXTE) * 0.95, moteur: CONFIG.MODELE };
   }
 
   async function vectoriser(textes) {
-    var rep = await appeler('/api/embed', { model: CONFIG.MODELE_EMBEDDINGS, input: textes });
+    // reste sur le téléphone (petit modèle) ; sans réponse rapide, la mémoire cherche par mots-clés
+    var rep = await appeler('/api/embed', { model: CONFIG.MODELE_EMBEDDINGS, input: textes }, { delai: 20000 });
     return rep.embeddings;
   }
 
@@ -1078,18 +1126,17 @@
   // Ordre étudié pour aller vite sur téléphone : la partie qui ne change jamais (règles, profil,
   // mode d'emploi) vient en premier. Ollama garde en mémoire le calcul de ce début de texte
   // d'une question à l'autre ; seul ce qui suit (date, devoirs, arbre) est recalculé.
+  // Le prompt est en deux parties. La partie fixe (rôle, règles, profil, mode d'emploi) part en
+  // message système et ne change presque jamais : l'IA en ligne la garde en cache (plus rapide, et
+  // ces tokens ne comptent pas dans la limite gratuite), celle du téléphone aussi. Tout ce qui
+  // change (arbre, date et heure, devoirs, journées, souvenirs) part avec ton message.
   function construirePrompt(arbre, contexte) {
-    contexte = contexte || {};
-    var auj = typeof window.aujourdhui === 'function' ? window.aujourdhui() : new Date().toISOString().slice(0, 10);
-    var max = window.MAX_SEMAINE || 7;
-    var dansSemaine = typeof window.laSemaine === 'function' ? window.laSemaine().filter(function (n) {
-      return !fait(n);
-    }).length : 0;
+    return promptSysteme() + '\n\n' + texteContexte(arbre, contexte);
+  }
+  function promptSysteme() {
     var categories = (window.cats || []).map(function (c) {
       return c.name;
     });
-    var d = new Date();
-    var heure = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     var lignes = [
       "Tu es l'assistant personnel de " + P + ' dans son application « Arbre des objectifs », reliée à son app « Habitudes Atomiques ».',
       "Ta mission : l'aider à construire et à faire vivre son arbre d'objectifs, à organiser ses journées, et tout faire pour le faire progresser.",
@@ -1097,7 +1144,7 @@
       'RÈGLES',
       "1. Ne juge jamais la faisabilité d'un objectif. Même s'il dépasse ce qui est possible aujourd'hui, décompose-le. Ce qui dépend de connaissances qui n'existent pas encore devient une branche « recherche ».",
       '2. Pour modifier l\'arbre ou une journée, utilise UNIQUEMENT les outils. ' + P + ' valide chaque proposition avant qu\'elle s\'applique.',
-      "3. Désigne les objectifs (N1…), les blocs (B1…), les devoirs (D1…) et les souvenirs (M1…) par leur référence telle qu'elle apparaît plus bas. Les références changent à chaque message : n'utilise jamais une référence d'un message précédent, n'en invente jamais.",
+      "3. Désigne les objectifs (N1…), les blocs (B1…), les devoirs (D1…), les évaluations (E1…) et les souvenirs (M1…) par leur référence telle qu'elle apparaît dans le CONTEXTE ACTUEL de son dernier message. Les références changent à chaque message : n'utilise jamais une référence d'un message précédent, n'en invente jamais.",
       "4. Un sous-objectif est REQUIS pour que son parent soit fait : n'en propose que s'il est vraiment nécessaire (2 à 6 par niveau, concrets, sans chevauchement). Ce qui aide sans être requis se relie avec l'outil lier (alimente).",
       "5. Un objectif LIBRE se range sous l'objectif le plus précis qui lui correspond (outil rattacher). Si aucun ne convient, propose d'abord de créer la branche manquante.",
       "6. Pour « Cette semaine », ne propose que des objectifs sans sous-objectif, qui dépendent de lui et ne sont pas faits, en tenant compte des dates limites et de l'importance, sans dépasser les places libres.",
@@ -1118,10 +1165,21 @@
       '=== CATÉGORIES EXISTANTES ===',
       categories.length ? categories.join(', ') : '(aucune)',
     ];
+    return lignes.join('\n');
+  }
+  function texteContexte(arbre, contexte) {
+    contexte = contexte || {};
+    var auj = typeof window.aujourdhui === 'function' ? window.aujourdhui() : new Date().toISOString().slice(0, 10);
+    var max = window.MAX_SEMAINE || 7;
+    var dansSemaine = typeof window.laSemaine === 'function' ? window.laSemaine().filter(function (n) {
+      return !fait(n);
+    }).length : 0;
+    var d = new Date();
+    var heure = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    var lignes = ['=== CONTEXTE ACTUEL (mis à jour à chaque message) ==='];
     var hab = habitudesDispo() ? J.resume(J.lire(), aujourdhuiISO(), 1400) : '';
     if (hab) {
       lignes.push(
-        '',
         '=== SES HABITUDES (app Habitudes Atomiques ; après une habitude : jours faits / jours où il a répondu, sur 14 jours) ===',
         'Elles sont rangées en groupes : des blocs horaires qui reviennent chaque semaine, selon la semaine paire ou impaire. Changer une journée ne touche que ce jour-là ; les blocs que tu ajoutes n\'ont pas d\'alarme.',
         hab
@@ -3268,17 +3326,24 @@
   function verifier() {
     etat = null;
     rendreEntete();
-    return verifierOllama()
+    var enLigne = appelerHub('/api/ia/etat')
+      .then(function (r) {
+        etatEnLigne = r;
+      })
+      .catch(function () {
+        etatEnLigne = null;
+      });
+    var local = verifierOllama()
       .then(function (r) {
         etat = r;
       })
       .catch(function (e) {
         etat = { ok: false, erreur: e.message, conseil: e.conseil };
-      })
-      .then(function () {
-        rendreEntete();
-        afficherErreur();
       });
+    return Promise.all([enLigne, local]).then(function () {
+      rendreEntete();
+      afficherErreur();
+    });
   }
 
   function rendre() {
@@ -3318,6 +3383,11 @@
   function rendreEntete() {
     var el = document.getElementById('ia-etat');
     if (!el) return;
+    if (etat !== null && enLigneActif()) {
+      el.textContent = '● en ligne · ' + String(etatEnLigne.modeles && etatEnLigne.modeles[0] ? etatEnLigne.modeles[0] : 'Groq').replace(/^.*\//, '');
+      el.style.color = '#2E7D52';
+      return;
+    }
     el.textContent = etat === null ? '… vérification' : etat.ok ? '● ' + CONFIG.MODELE + ' prêt' : '● hors service';
     el.style.color = etat && etat.ok ? '#2E7D52' : etat ? '#C0392B' : '';
   }
@@ -3326,7 +3396,7 @@
     var el = document.getElementById('ia-alerte');
     if (!el) return;
     var h = '';
-    if (etat && !etat.ok) {
+    if (etat && !etat.ok && !enLigneActif()) {
       if (etat.erreur) h += '<div class="ia-alerte">' + echapper(etat.erreur) + '<br><small>' + echapper(etat.conseil) + '</small></div>';
       else {
         h += '<div class="ia-alerte">Modèle(s) à télécharger. Dans Termux :';
@@ -3336,7 +3406,11 @@
         h += '</div>';
       }
     }
-    if (erreur) h += '<div class="ia-alerte">' + echapper(erreur.message) + (erreur.conseil ? '<br><small>' + echapper(erreur.conseil) + '</small>' : '') + '</div>';
+    if (erreur) {
+      h += '<div class="ia-alerte">' + echapper(erreur.message) + (erreur.conseil ? '<br><small>' + echapper(erreur.conseil) + '</small>' : '');
+      if (erreur.repli) h += '<div class="tog" style="margin-top:6px"><span class="tg" data-ia="repli-local">Réessayer avec l\'IA du téléphone (lent)</span></div>';
+      h += '</div>';
+    }
     el.innerHTML = h;
   }
 
@@ -3457,7 +3531,7 @@
     if (saisie) saisie.value = '';
     erreur = null;
     enCours = true;
-    fil.push({ id: nid(), qui: 'moi', texte: affiche || texte });
+    if (!opts.dejaAffiche) fil.push({ id: nid(), qui: 'moi', texte: affiche || texte });
     rendreFil();
     afficherErreur();
     var reussi = true;
@@ -3493,10 +3567,10 @@
         souvenirs = lireMemoire().slice(-2);
       }
       ctx.texteSouvenirs = texteSouvenirs(souvenirs, arbre);
-      var messages = [{ role: 'system', content: construirePrompt(arbre, ctx) }]
+      var messages = [{ role: 'system', content: promptSysteme() }]
         .concat(couperHistorique(historique, CONFIG.MESSAGES_GARDES))
-        .concat([{ role: 'user', content: texte }]);
-      var rep = await discuter(messages, outils(attente.length > 0, avecJournee, habitudesDispo()));
+        .concat([{ role: 'user', content: texteContexte(arbre, ctx) + '\n\n=== MESSAGE DE ' + P.toUpperCase() + ' ===\n' + texte }]);
+      var rep = await discuter(messages, outils(attente.length > 0, avecJournee, habitudesDispo()), { moteur: opts.moteur });
       var appels = rep.message.tool_calls || [];
       var t = Date.now();
       var props = appels.map(function (a, i) {
@@ -3524,10 +3598,11 @@
         texte: (rep.message.content || '').trim() || (props.length ? 'Voici ce que je propose :' : '(pas de réponse)'),
         propositions: props,
         contextePlein: rep.contextePlein,
+        moteur: rep.moteur,
       });
       noterAResumer();
     } catch (e) {
-      erreur = { message: e.message, conseil: e.conseil };
+      erreur = { message: e.message, conseil: e.conseil, repli: !!e.repli && opts.moteur !== 'local', texte: texte, affiche: affiche };
       reussi = false;
     }
     enCours = false;
@@ -3989,6 +4064,12 @@
   }
 
   // ---------- Onglet Réglages ----------
+  function texteEnLigne() {
+    if (!etatEnLigne) return 'Hub injoignable : seule l\'IA du téléphone est utilisable.';
+    if (!etatEnLigne.cle) return 'Pas de clé Groq : ajoute-la sur http://localhost:8765.';
+    var u = etatEnLigne.aujourdhui || { tokens: 0, requetes: 0 };
+    return 'Groq prêt. Aujourd\'hui : ' + u.requetes + ' message(s), ' + Math.round((u.tokens / (etatEnLigne.limiteJour || 200000)) * 100) + ' % de la limite gratuite.';
+  }
   function htmlReglages() {
     var h = '<div class="lbl">Ton profil (l\'IA le relit à chaque question)</div>';
     h += '<textarea class="ia-champ" id="ia-profil" rows="12">' + echapper(profil) + '</textarea>';
@@ -4008,7 +4089,16 @@
     h += htmlReglagesJournee() + htmlReglagesRevisions() + htmlMemoire();
     h += '<div class="lbl">Comment fonctionne l\'application (pour l\'IA)</div>';
     h += '<textarea class="ia-champ" id="ia-guide" rows="8">' + echapper(guide) + '</textarea>';
-    h += '<div class="lbl">Modèle</div><div class="ia-reglages">';
+    h += '<div class="lbl">Quelle IA ?</div><div class="ia-reglages">';
+    h += '<label class="hint">IA utilisée<select class="ia-champ" id="ia-moteur">';
+    [
+      ['auto', 'en ligne si possible (rapide)'],
+      ['local', 'toujours le téléphone (lent)'],
+    ].forEach(function (o) {
+      h += '<option value="' + o[0] + '"' + (CONFIG.MOTEUR === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+    });
+    h += '</select></label><div class="hint" style="align-self:end">' + echapper(texteEnLigne()) + '</div></div>';
+    h += '<div class="lbl">Modèle du téléphone</div><div class="ia-reglages">';
     h += '<label class="hint">Modèle de discussion<input class="ia-champ" id="ia-modele" value="' + echapper(CONFIG.MODELE) + '"></label>';
     h += '<label class="hint">Contexte (tokens)<select class="ia-champ" id="ia-contexte">';
     [8192, 16384, 32768].forEach(function (v) {
@@ -4115,6 +4205,11 @@
       CONFIG.MODELE = t.value.trim() || DEFAUTS.MODELE;
       etat = null;
     } else if (t.id === 'ia-contexte') CONFIG.CONTEXTE = Number(t.value);
+    else if (t.id === 'ia-moteur') {
+      CONFIG.MOTEUR = t.value === 'local' ? 'local' : 'auto';
+      rendreEntete();
+      afficherErreur();
+    }
     else if (t.id === 'ia-questions') {
       CONFIG.QUESTIONS = INTERVALLES[t.value] || t.value === 'jamais' ? t.value : DEFAUTS.QUESTIONS;
       majBadge();
@@ -4147,6 +4242,10 @@
     var a = el.getAttribute('data-ia');
     if (a === 'fermer') return fermer();
     if (a === 'verifier') return verifier();
+    if (a === 'repli-local' && erreur && erreur.texte) {
+      // même message, sans le réafficher, avec l'IA du téléphone
+      return envoyer(erreur.texte, erreur.affiche, { moteur: 'local', dejaAffiche: true });
+    }
     if (a === 'onglet') {
       onglet = el.getAttribute('data-o');
       effacerArme = false;
